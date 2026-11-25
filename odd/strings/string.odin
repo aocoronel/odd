@@ -116,6 +116,52 @@ parse_word :: proc(s: []byte) -> (word: []byte, rest: []byte) {
 	}
 }
 
+/*
+Each rune in "old" is replaced with the entire "new" string.
+*/
+@(require_results)
+replace_char :: proc(
+	s, old, new: string,
+	allocator := context.allocator,
+	loc := #caller_location,
+) -> (
+	output: string,
+) {
+	context.allocator = allocator
+	if len(old) == 0 || len(new) == 0 || len(s) == 0 {
+		output = strings.clone(s, allocator, loc)
+		return
+	}
+
+	count: int
+	for c in s {
+		if strings.index_byte(old, byte(c)) >= 0 {
+			count += 1
+		}
+	}
+
+	if count == 0 {
+		output = strings.clone(s, allocator, loc)
+		return
+	}
+
+	t, err := make([]byte, len(s) + count * (len(new) - 1), allocator, loc)
+	if err != nil {
+		return
+	}
+
+	w := 0
+	for c in s {
+		if strings.index_byte(old, byte(c)) >= 0 {
+			w += copy(t[w:], new)
+		} else {
+			w += copy(t[w:], utf8.runes_to_string({c}))
+		}
+	}
+	output = string(t[:w])
+	return
+}
+
 @(test)
 next_word_test :: proc(t: ^testing.T) {
 	data: strings.Builder
