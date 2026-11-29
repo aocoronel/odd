@@ -1,12 +1,18 @@
 * odd
 
-A very odd collection from scratch in Odin, implementing odd ideas, or reinventing what Odin already did in it's collections.
+A very odd collection of collections from scratch in Odin.
+
+"A very odd collection of collections from scratch in Odin" means we do implement odd ideas, or reinvent what Odin already did in their collections.
+
+"A very odd collection of collections from scratch in Odin" means that this project has exactly ~0~ dependencies, and everything is written from scratch. Only Odin collections are used.
+
+"A very odd collection of collections from scratch in Odin" means that this project has multiple collections, and isn't focused on one thing.
 
 #+BEGIN_QUOTE
 This project is the continuation of the unmaintained [[https://codeberg.org/aocoronel/aoclibs][aocoronel/aoclibs]], that did the same thing, but in the C programming language.
 #+END_QUOTE
 
-This project assumes you are using the latest release of Odin.
+*Important:* This project assumes you are using the latest release of Odin.
 
 ** Highlights
 
@@ -19,6 +25,10 @@ This project assumes you are using the latest release of Odin.
 - ~terminal/terminal_size.odin~: cross-platform terminal size.
 - ~thread~: thread pool inspired by [[https://www.dgtlgrove.com/p/multi-core-by-default][Multicore by default]].
 
+** Experimental
+
+- ~archive/zmex.odin~: an archive format that lays data contiguously.
+
 ** Running examples
 
 #+BEGIN_SRC bash
@@ -27,4 +37,4 @@ odin run examples -collection:shared=.
 
 ** License
 
-This repository is licensed under the 3-clause BSD license.
+This repository is licensed under the zlib license.
