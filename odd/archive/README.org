@@ -1,0 +1,41 @@
+* Archive
+
+** zMEX
+
+#+BEGIN_QUOTE
+zMEX is a prototype, and is not ready for use.
+#+END_QUOTE
+
+zMEX is an archive format written from scratch. The implementation wasn't inspired, reused, copied or adapted from another archive tool, nor I had a prior archive implementation knowledge. Now you know it's kinda amateur, lets go to the fun part.
+
+The format is supposed to be efficient and fast to parse, and to extract individual files. All metadata is stored in a header, which describes all directories, files and symlinks (only these are supported for now). After the header, there is the tail, which stores all file contents contiguously. This is relevant, since we can know everything about the archive, without having to scan over large files.
+
+The main thing about zMEX, it's that all metadata is written contiguously, including the file contents.
+
+Visually:
+
+#+BEGIN_SRC
+122, 77, 69, 88, 43, 7, 5, 3 (zMEX magic)
+i64                        (all file count)
+i64                        (root file count)
+i64                        (directory count)
+i64                        (tail location)
+
+i16,i16,i16,i16...         (dirname length)
+i64,i64,i64,i64...         (dirname offset)
+i32,i32,i32,i32...         (permissions)
+i64,i64,i64,i64...         (file count)
+[^]u8,[^]u8,[^]u8,[^]u8... (dirname)
+
+i16,i16,i16,i16...         (filename length)
+[^]u8,[^]u8,[^]u8,[^]u8... (filename (relative path))
+byte,byte,byte,byte...     (type)
+i64,i64,i64,i64...         (filename offset)
+i32,i32,i32,i32...         (permissions)
+i64,i64,i64,i64...         (content size)
+i64,i64,i64,i64...         (content offset)
+
+[]byte,[]byte,[]byte...    (contents)
+#+END_SRC
+
+Do this format has a particular reason to be the way it is? Not really, I just didn't want to write structs as a whole. But we can think about some stuff. Since all data is contiguous, there are more chances it is repeated, which will be compressed better, by another tool.
