@@ -14,7 +14,7 @@ This project assumes you are using the latest release of Odin.
 - ~encoding/csv.odin~: dead simple CSV parser.
 - ~encoding/tokenizer~: simple tokenizer, that supports text, integers and comma.
 - ~flags~: reimagination of ~odin/flags~, based on ~aocoronel/aoclibs~ Crown library.
-- ~mem/c.odin~: forbidden C techniques.
+- ~mem/allocate.odin~: allocate multiple types at once.
 - ~os/pipe.odin~: thin wrapper for ~os.process_exec~ and ~os.process_start~.
 - ~terminal/terminal_size.odin~: cross-platform terminal size.
 - ~thread~: thread pool inspired by [[https://www.dgtlgrove.com/p/multi-core-by-default][Multicore by default]].
