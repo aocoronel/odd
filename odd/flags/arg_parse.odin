@@ -7,9 +7,9 @@ import "core:strings"
 STRICT_RTTI :: #config(ODD_FLAGS_STRICT_RTTI, false)
 
 optind: int = 1 // current option index (skip program)
-optopt: string  // current option
-optarg: string  // current argument
-optval: string  // -flag value
+optopt: string // current option
+optarg: string // current argument
+optval: string // -flag value
 
 when ODIN_OS == .Windows {
 	args__ := runtime.args__.([]cstring16)
@@ -50,20 +50,6 @@ get_value :: proc "contextless" () -> (string, bool) {
 		optarg = get_arg(optind)
 		arg = optarg
 		optind += 1
-		return arg, true
-	}
-	arg = optval
-	optarg = arg
-	optval = ""
-	return arg, true
-}
-
-get_value_no_shift :: proc "contextless" () -> (string, bool) {
-	arg: string
-	if len(optval) == 0 {
-		if is_next_option() do return "", false
-		optarg = get_arg(optind)
-		arg = optarg
 		return arg, true
 	}
 	arg = optval
@@ -167,7 +153,7 @@ call :: proc(opt: []Option, entry: u32, ignore := false) -> bool {
 
 	ti := type_base(var.id)
 	#partial switch info in ti.variant {
-	case runtime.Type_Info_Pointer:
+	case ^runtime.Type_Info_Pointer:
 	case:
 		errorf("%s: variable must be a pointer, got: %v", opt[idx].name, var.id)
 		return false
@@ -176,7 +162,7 @@ call :: proc(opt: []Option, entry: u32, ignore := false) -> bool {
 	ptr: rawptr
 	id: typeid
 
-	if info, ok := ti.variant.(Type_Info_Pointer); ok {
+	if info, ok := ti.variant.(^Type_Info_Pointer); ok {
 		ptr = (^rawptr)(var.data)^
 		id = info.elem.id
 	}

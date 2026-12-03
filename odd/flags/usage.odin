@@ -44,7 +44,7 @@ usage :: proc(
 	compare: Sort_Option = sort_option_by_name,
 	file := os.stderr,
 ) {
-	if compare != nil { sort(opts, compare) }
+	if compare != nil {sort(opts, compare)}
 	width := terminal.terminal_width()
 
 	// Edge case, where tty is too small
@@ -75,11 +75,14 @@ usage :: proc(
 					csv = csv[:eq]
 				}
 				switch csv {
-				case "arg": argtype = value
-				case "force": force = true
-				case "hidden": continue loop
+				case "arg":
+					argtype = value
+				case "force":
+					force = true
+				case "hidden":
+					continue loop
 				}
-				if is_end { break }
+				if is_end {break}
 				pos = pos[comma + 1:]
 			}
 		}
@@ -94,7 +97,7 @@ usage :: proc(
 			if opt.var != nil {
 				dereferenced := reflect.deref(opt.var)
 				ti := type_base(dereferenced.id)
-				if _, is_bool := ti.variant.(Type_Info_Boolean); !is_bool {
+				if _, is_bool := ti.variant.(^Type_Info_Boolean); !is_bool {
 					print(file, ':')
 					print_var(ti, argtype, file)
 				}
@@ -119,7 +122,7 @@ sort :: #force_inline proc(opts: []Option, compare: Sort_Option = sort_option_by
 	slice.sort_by_cmp(opts, compare)
 }
 
-print_enum :: proc(i: Type_Info_Enum, file := os.stderr) {
+print_enum :: proc(i: ^Type_Info_Enum, file := os.stderr) {
 	for name, j in i.names {
 		fmt.fprintf(file, "%s", name)
 		if j < len(i.names) - 1 {
@@ -135,55 +138,57 @@ print_var :: proc(ti: ^Type_Info, overwrite: string, file := os.stderr) {
 	}
 	has_overwrite := len(overwrite) > 0
 	switch i in ti.variant {
-	case Type_Info_Named: print_var(i.base, overwrite, file)
-	case Type_Info_Integer:
-		if has_overwrite { print(file, overwrite); return }
+	case ^Type_Info_Named:
+		print_var(i.base, overwrite, file)
+	case ^Type_Info_Integer:
+		if has_overwrite {print(file, overwrite); return}
 		if i.signed {
 			print(file, "integer")
 		} else {
 			print(file, "natural")
 		}
-	case Type_Info_Rune:
-		if has_overwrite { print(file, overwrite); return }
+	case ^Type_Info_Rune:
+		if has_overwrite {print(file, overwrite); return}
 		print(file, "character")
-	case Type_Info_Float:
-		if has_overwrite { print(file, overwrite); return }
+	case ^Type_Info_Float:
+		if has_overwrite {print(file, overwrite); return}
 		print(file, "decimal")
-	case Type_Info_Complex:
-		if has_overwrite { print(file, overwrite); return }
+	case ^Type_Info_Complex:
+		if has_overwrite {print(file, overwrite); return}
 		print(file, "complex")
-	case Type_Info_Quaternion:
-		if has_overwrite { print(file, overwrite); return }
+	case ^Type_Info_Quaternion:
+		if has_overwrite {print(file, overwrite); return}
 		print(file, "quaternion")
-	case Type_Info_String:
-		if has_overwrite { print(file, overwrite); return }
+	case ^Type_Info_String:
+		if has_overwrite {print(file, overwrite); return}
 		print(file, "text")
-	case Type_Info_Boolean: print(file, "bool")
-	case Type_Info_Array:
+	case ^Type_Info_Boolean:
+		print(file, "bool")
+	case ^Type_Info_Array:
 		print_var(i.elem, overwrite, file)
 		print(file, ".. +")
 		print(file, i.count - 1)
-	case Type_Info_Dynamic_Array:
+	case ^Type_Info_Dynamic_Array:
 		print(file, '[')
 		print_var(i.elem, overwrite, file)
 		print(file, ']')
 		print(file, "..")
-	case Type_Info_Fixed_Capacity_Dynamic_Array:
+	case ^Type_Info_Fixed_Capacity_Dynamic_Array:
 		print(file, '[')
 		print_var(i.elem, overwrite, file)
 		print(file, ']')
 		print(file, "..")
 		fmt.fprintf(file, " up to %d", i.capacity)
-	case Type_Info_Enumerated_Array:
+	case ^Type_Info_Enumerated_Array:
 		print(file, '[')
 		if has_overwrite {
 			print(file, overwrite)
 		} else {
 			print(file, '(')
-			if named, is_named := i.index.variant.(Type_Info_Named); is_named {
-				print_enum(named.base.variant.(Type_Info_Enum))
+			if named, is_named := i.index.variant.(^Type_Info_Named); is_named {
+				print_enum(named.base.variant.(^Type_Info_Enum))
 			} else {
-				print_enum(i.index.variant.(Type_Info_Enum))
+				print_enum(i.index.variant.(^Type_Info_Enum))
 			}
 			print(file, ")=")
 			print_var(i.elem, "", file)
@@ -191,14 +196,15 @@ print_var :: proc(ti: ^Type_Info, overwrite: string, file := os.stderr) {
 		print(file, ']')
 		print(file, "..")
 		fmt.fprintf(file, " up to %d", i.count)
-	case Type_Info_Enum: if has_overwrite {
-				print(file, overwrite)
-			} else {
-				print(file, '(')
-				print_enum(i)
-				print(file, ')')
-			}
-	case Type_Info_Struct:
+	case ^Type_Info_Enum:
+		if has_overwrite {
+			print(file, overwrite)
+		} else {
+			print(file, '(')
+			print_enum(i)
+			print(file, ')')
+		}
+	case ^Type_Info_Struct:
 		if has_overwrite {
 			print(file, overwrite)
 			return
@@ -211,48 +217,56 @@ print_var :: proc(ti: ^Type_Info, overwrite: string, file := os.stderr) {
 			print(file, ')')
 			print(file, ' ')
 		}
-	case Type_Info_Simd_Vector:
+	case ^Type_Info_Simd_Vector:
 		print_var(i.elem, overwrite, file)
 		print(file, ".. +")
 		print(file, i.count - 1)
-	case Type_Info_Bit_Set:
+	case ^Type_Info_Bit_Set:
 		backing_size: int
 		#partial switch bit in i.underlying.variant {
-		case Type_Info_Integer, Type_Info_Rune: backing_size = i.underlying.size
-		case Type_Info_Named:
-			_ = bit.base.variant.(Type_Info_Enum)
+		case ^Type_Info_Integer, ^Type_Info_Rune:
+			backing_size = i.underlying.size
+		case ^Type_Info_Named:
+			_ = bit.base.variant.(^Type_Info_Enum)
 			backing_size = bit.base.size
-		case Type_Info_Enum: backing_size = bit.base.size
-		case Type_Info_Array: backing_size = bit.count * bit.elem_size
-		case: please_use_help_attr(ti.id)
+		case ^Type_Info_Enum:
+			backing_size = bit.base.size
+		case ^Type_Info_Array:
+			backing_size = bit.count * bit.elem_size
+		case:
+			please_use_help_attr(ti.id)
 		}
 		print(file, '[')
 		if has_overwrite {
 			print(file, overwrite)
 		} else {
 			#partial switch bit in i.elem.variant {
-			case Type_Info_Rune: fmt.fprintf(file, "%c..=%c", i.lower, i.upper)
-			case Type_Info_Integer: fmt.fprintf(file, "%d..=%d", i.lower, i.upper)
-			case Type_Info_Enum: print_enum(bit)
-			case: please_use_help_attr(ti.id)
+			case ^Type_Info_Rune:
+				fmt.fprintf(file, "%c..=%c", i.lower, i.upper)
+			case ^Type_Info_Integer:
+				fmt.fprintf(file, "%d..=%d", i.lower, i.upper)
+			case ^Type_Info_Enum:
+				print_enum(bit)
+			case:
+				please_use_help_attr(ti.id)
 			}
 		}
 		print(file, ']')
 		print(file, "..")
 		fmt.fprintf(file, " up to %d", backing_size)
-	case Type_Info_Bit_Field,
-	     Type_Info_Type_Id,
-	     Type_Info_Matrix,
-	     Type_Info_Map,
-	     Type_Info_Union,
-	     Type_Info_Slice,
-	     Type_Info_Parameters,
-	     Type_Info_Procedure,
-	     Type_Info_Pointer,
-	     Type_Info_Multi_Pointer,
-	     Type_Info_Soa_Pointer,
-	     Type_Info_Any:
-		if has_overwrite { print(file, overwrite); return }
+	case ^Type_Info_Bit_Field,
+	     ^Type_Info_Type_Id,
+	     ^Type_Info_Matrix,
+	     ^Type_Info_Map,
+	     ^Type_Info_Union,
+	     ^Type_Info_Slice,
+	     ^Type_Info_Parameters,
+	     ^Type_Info_Procedure,
+	     ^Type_Info_Pointer,
+	     ^Type_Info_Multi_Pointer,
+	     ^Type_Info_Soa_Pointer,
+	     ^Type_Info_Any:
+		if has_overwrite {print(file, overwrite); return}
 		please_use_help_attr(ti.id)
 	}
 }
