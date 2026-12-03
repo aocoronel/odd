@@ -1,35 +1,37 @@
 package odd_mem
 
-import "base:runtime"
+import rt "base:runtime"
 import "core:mem"
 
-shift :: proc {
-	shift_bytes_unaligned,
-	shift_self,
+/*
+Allocate multiple types at once. Think of it as a lightweight arena that
+stores no metadata.
+
+Each variant, is the number of types that can be allocated.
+
+Freeing the memory is done by free(T1)
+
+Doesn't support slices.
+
+Example:
+
+	str, float, array := allocate_types(string, f64, [12]u8)
+	free(str)
+*/
+bundle :: proc {
+	bundle2,
+	bundle3,
+	bundle4,
 }
 
-shift_bytes_unaligned :: #force_inline proc "contextless" (ptr: rawptr, size: int) -> rawptr {
-	return rawptr(uintptr(ptr) + uintptr(size))
-}
-
-shift_self :: #force_inline proc "contextless" (ptr: ^$T) -> ^T {
-	return cast(^T)(uintptr(ptr) + uintptr(size_of(T)))
-}
-
-allocate_types :: proc {
-	allocate_types2,
-	allocate_types3,
-	allocate_types4,
-}
-
-allocate_types2 :: #force_inline proc(
+bundle2 :: #force_inline proc(
 	$T1, $T2: typeid,
 	allocator := context.allocator,
 	loc := #caller_location,
 ) -> (
 	p1: ^T1,
 	p2: ^T2,
-	err: runtime.Allocator_Error,
+	err: rt.Allocator_Error,
 ) {
 	align1 :: align_of(T1)
 	align2 :: align_of(T2)
@@ -55,7 +57,7 @@ allocate_types2 :: #force_inline proc(
 	return
 }
 
-allocate_types3 :: #force_inline proc(
+bundle3 :: #force_inline proc(
 	$T1, $T2, $T3: typeid,
 	allocator := context.allocator,
 	loc := #caller_location,
@@ -63,7 +65,7 @@ allocate_types3 :: #force_inline proc(
 	p1: ^T1,
 	p2: ^T2,
 	p3: ^T3,
-	err: runtime.Allocator_Error,
+	err: rt.Allocator_Error,
 ) {
 	align1 :: align_of(T1)
 	align2 :: align_of(T2)
@@ -92,7 +94,7 @@ allocate_types3 :: #force_inline proc(
 	return
 }
 
-allocate_types4 :: #force_inline proc(
+bundle4 :: #force_inline proc(
 	$T1, $T2, $T3, $T4: typeid,
 	allocator := context.allocator,
 	loc := #caller_location,
@@ -101,7 +103,7 @@ allocate_types4 :: #force_inline proc(
 	p2: ^T2,
 	p3: ^T3,
 	p4: ^T4,
-	err: runtime.Allocator_Error,
+	err: rt.Allocator_Error,
 ) {
 	align1 :: align_of(T1)
 	align2 :: align_of(T2)
