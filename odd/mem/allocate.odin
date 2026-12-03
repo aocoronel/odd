@@ -3,8 +3,17 @@ package odd_mem
 import "base:runtime"
 import "core:mem"
 
+shift :: proc {
+	shift_bytes_unaligned,
+	shift_self,
+}
+
 shift_bytes_unaligned :: #force_inline proc "contextless" (ptr: rawptr, size: int) -> rawptr {
 	return rawptr(uintptr(ptr) + uintptr(size))
+}
+
+shift_self :: #force_inline proc "contextless" (ptr: ^$T) -> ^T {
+	return cast(^T)(uintptr(ptr) + uintptr(size_of(T)))
 }
 
 allocate_types :: proc {
