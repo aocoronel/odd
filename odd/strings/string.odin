@@ -2,6 +2,7 @@ package odd_strings
 
 import "core:strings"
 import "core:testing"
+import "core:unicode/utf8"
 
 skip_whitespace_forward :: proc(s: []byte) -> uint {
 	start: uint = 0
@@ -120,7 +121,7 @@ parse_word :: proc(s: []byte) -> (word: []byte, rest: []byte) {
 Each rune in "old" is replaced with the entire "new" string.
 */
 @(require_results)
-replace_char :: proc(
+replace_multi :: proc(
 	s, old, new: string,
 	allocator := context.allocator,
 	loc := #caller_location,
