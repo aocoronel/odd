@@ -69,21 +69,21 @@ zMEX :: struct {
 // 18 bytes
 zMEX_Dir :: struct {
 	perm:       os.Permissions, // 4 bytes (u32)
-	dirlen:     i16,            // 2 bytes
-	offset:     i64,            // 8 bytes
-	file_count: i32,            // 4 bytes
+	dirlen:     i16, // 2 bytes
+	offset:     i64, // 8 bytes
+	file_count: i32, // 4 bytes
 	files:      #soa[]zMEX_File,
 }
 
 // OLD: Each file metadata writes: 23 bytes + len(relpath)
 // NEW: 31 bytes
 zMEX_File :: struct {
-	type:       File_Type,      // 1 byte
+	type:       File_Type, // 1 byte
 	perm:       os.Permissions, // 4 bytes (u32)
-	size:       i64,            // 8 bytes
-	offset:     i64,            // 8 bytes
-	filelen:    i16,            // 2 bytes
-	fileoffset: i64,            // 8 bytes
+	size:       i64, // 8 bytes
+	offset:     i64, // 8 bytes
+	filelen:    i16, // 2 bytes
+	fileoffset: i64, // 8 bytes
 	metadata:   string,
 }
 
@@ -265,8 +265,10 @@ prepare_from_file_info :: #force_inline proc(
 		}
 
 		return
-	case .Directory: _prepare_dir(zmex, fi, fi) or_return
-	case .Undetermined: panic(fmt.tprintf("undetermined file type: %s", fi.name))
+	case .Directory:
+		_prepare_dir(zmex, fi, fi) or_return
+	case .Undetermined:
+		panic(fmt.tprintf("undetermined file type: %s", fi.name))
 	case:
 	}
 	return
@@ -343,13 +345,7 @@ collect_dir :: proc(
 	files: #soa[]zMEX_File,
 ) -> zMEX_Dir {
 	assert(dir.type == .Directory)
-	return zMEX_Dir {
-		dir.mode,
-		i16(n),
-		offset,
-		file_count,
-		files,
-	}
+	return zMEX_Dir{dir.mode, i16(n), offset, file_count, files}
 }
 
 /*
@@ -398,8 +394,10 @@ _prepare_dir :: proc(zmex: ^zMEX, dir_fi, root_fi: os.File_Info) -> (err: os.Err
 				append(&files, symlink) or_return
 			}
 
-		case .Directory: _prepare_dir(zmex, fi, root_fi) or_return
-		case .Undetermined: panic(fmt.tprintf("undetermined file type: %s", fi.name))
+		case .Directory:
+			_prepare_dir(zmex, fi, root_fi) or_return
+		case .Undetermined:
+			panic(fmt.tprintf("undetermined file type: %s", fi.name))
 		case:
 		}
 	}
@@ -466,19 +464,24 @@ archive :: proc(zmex: ^zMEX, filename: string) -> os.Error {
 	io.write_ptr(writer, &zmex.tail, size_of(i64), &n) or_return
 
 	// Directories
-	io.write_ptr(writer, zmex.dirs.dirlen, size_of(i16) * dir_count, &n) or_return
-	io.write_ptr(writer, zmex.dirs.offset, size_of(i64) * dir_count, &n) or_return
-	io.write_ptr(writer, zmex.dirs.perm, size_of(i32) * dir_count, &n) or_return
-	io.write_ptr(writer, zmex.dirs.file_count, size_of(i32) * dir_count, &n) or_return
+	io.write_ptr(writer, raw_data(zmex.dirs.dirlen), size_of(i16) * dir_count, &n) or_return
+	io.write_ptr(writer, raw_data(zmex.dirs.offset), size_of(i64) * dir_count, &n) or_return
+	io.write_ptr(writer, raw_data(zmex.dirs.perm), size_of(i32) * dir_count, &n) or_return
+	io.write_ptr(writer, raw_data(zmex.dirs.file_count), size_of(i32) * dir_count, &n) or_return
 	io.write_slice(writer, zmex.dirnames.buf[:], &n) or_return
 
 	// Files
-	io.write_ptr(writer, zmex.files.filelen, size_of(i16) * all_file_count, &n) or_return
+	io.write_ptr(writer, raw_data(zmex.files.filelen), size_of(i16) * all_file_count, &n) or_return
 	io.write_slice(writer, zmex.filenames.buf[:], &n) or_return
-	io.write_ptr(writer, zmex.files.type, all_file_count, &n) or_return
-	io.write_ptr(writer, zmex.files.fileoffset, size_of(i64) * all_file_count, &n) or_return
-	io.write_ptr(writer, zmex.files.perm, size_of(i32) * all_file_count, &n) or_return
-	io.write_ptr(writer, zmex.files.size, size_of(i64) * all_file_count, &n) or_return
+	io.write_ptr(writer, raw_data(zmex.files.type), all_file_count, &n) or_return
+	io.write_ptr(
+		writer,
+		raw_data(zmex.files.fileoffset),
+		size_of(i64) * all_file_count,
+		&n,
+	) or_return
+	io.write_ptr(writer, raw_data(zmex.files.perm), size_of(i32) * all_file_count, &n) or_return
+	io.write_ptr(writer, raw_data(zmex.files.size), size_of(i64) * all_file_count, &n) or_return
 
 	for &file in zmex.files {
 		file.offset = i64(file_offset)
@@ -498,7 +501,8 @@ archive :: proc(zmex: ^zMEX, filename: string) -> os.Error {
 				input := os.open(path) or_return
 				defer os.close(input)
 				transfuse(writer, input) or_return
-			case .Symlink: io.write_string(writer, file.metadata) or_return
+			case .Symlink:
+				io.write_string(writer, file.metadata) or_return
 			}
 		}
 	}
@@ -509,7 +513,8 @@ archive :: proc(zmex: ^zMEX, filename: string) -> os.Error {
 			input := os.open(path) or_return
 			defer os.close(input)
 			transfuse(writer, input) or_return
-		case .Symlink: io.write_string(writer, file.metadata) or_return
+		case .Symlink:
+			io.write_string(writer, file.metadata) or_return
 		}
 	}
 
@@ -549,10 +554,10 @@ unarchive :: proc(filename: string) -> (zmex: zMEX, err: os.Error) {
 	zmex.root = zmex.files[len(zmex.files) - int(root_file_count):]
 
 	// Directories
-	io.read_ptr(reader, zmex.dirs.dirlen, size_of(i16) * dir_count) or_return
-	io.read_ptr(reader, zmex.dirs.offset, size_of(i64) * dir_count) or_return
-	io.read_ptr(reader, zmex.dirs.perm, size_of(i32) * dir_count) or_return
-	io.read_ptr(reader, zmex.dirs.file_count, size_of(i32) * dir_count) or_return
+	io.read_ptr(reader, raw_data(zmex.dirs.dirlen), size_of(i16) * dir_count) or_return
+	io.read_ptr(reader, raw_data(zmex.dirs.offset), size_of(i64) * dir_count) or_return
+	io.read_ptr(reader, raw_data(zmex.dirs.perm), size_of(i32) * dir_count) or_return
+	io.read_ptr(reader, raw_data(zmex.dirs.file_count), size_of(i32) * dir_count) or_return
 
 	dirname_size: int
 	for dir in zmex.dirs {
@@ -563,7 +568,7 @@ unarchive :: proc(filename: string) -> (zmex: zMEX, err: os.Error) {
 	io.read_slice(reader, zmex.dirnames.buf[:]) or_return
 
 	// Files
-	io.read_ptr(reader, zmex.files.filelen, size_of(i16) * all_file_count) or_return
+	io.read_ptr(reader, raw_data(zmex.files.filelen), size_of(i16) * all_file_count) or_return
 
 	file_size: int
 	for i in 0 ..< all_file_count {
@@ -573,11 +578,11 @@ unarchive :: proc(filename: string) -> (zmex: zMEX, err: os.Error) {
 
 	resize(&zmex.filenames.buf, file_size) or_return
 	io.read_slice(reader, zmex.filenames.buf[:]) or_return
-	io.read_ptr(reader, zmex.files.type, all_file_count) or_return
-	io.read_ptr(reader, zmex.files.fileoffset, size_of(i64) * all_file_count) or_return
-	io.read_ptr(reader, zmex.files.perm, size_of(i32) * all_file_count) or_return
-	io.read_ptr(reader, zmex.files.size, size_of(i64) * all_file_count) or_return
-	io.read_ptr(reader, zmex.files.offset, size_of(i64) * all_file_count) or_return
+	io.read_ptr(reader, raw_data(zmex.files.type), all_file_count) or_return
+	io.read_ptr(reader, raw_data(zmex.files.fileoffset), size_of(i64) * all_file_count) or_return
+	io.read_ptr(reader, raw_data(zmex.files.perm), size_of(i32) * all_file_count) or_return
+	io.read_ptr(reader, raw_data(zmex.files.size), size_of(i64) * all_file_count) or_return
+	io.read_ptr(reader, raw_data(zmex.files.offset), size_of(i64) * all_file_count) or_return
 
 	x: int
 	for &dir in zmex.dirs {
@@ -708,12 +713,18 @@ print_file_permission :: proc(type: File_Type, perm: os.Permissions, file := os.
 	mem.set(raw_data(buf[:]), '-', 10)
 
 	#partial switch type {
-	case .Directory: buf[0] = 'd'
-	case .Symlink: buf[0] = 'l'
-	case .Named_Pipe: buf[0] = 'p'
-	case .Socket: buf[0] = 's'
-	case .Block_Device: buf[0] = 'b'
-	case .Character_Device: buf[0] = 'c'
+	case .Directory:
+		buf[0] = 'd'
+	case .Symlink:
+		buf[0] = 'l'
+	case .Named_Pipe:
+		buf[0] = 'p'
+	case .Socket:
+		buf[0] = 's'
+	case .Block_Device:
+		buf[0] = 'b'
+	case .Character_Device:
+		buf[0] = 'c'
 	case:
 	}
 
