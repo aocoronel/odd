@@ -12,7 +12,7 @@ A very odd collection of collections from scratch in Odin.
 This project is the continuation of the unmaintained [[https://codeberg.org/aocoronel/aoclibs][aocoronel/aoclibs]], that did the same thing, but in the C programming language.
 #+END_QUOTE
 
-*Important:* This project assumes you are using the latest release of Odin.
+*Important:* This project assumes you are using the latest release of Odin. To be exact: ~dev-2026-12:5349a64~.
 
 ** Highlights
 
@@ -27,7 +27,7 @@ This project is the continuation of the unmaintained [[https://codeberg.org/aoco
 
 ** Experimental
 
-- ~archive/zmex.odin~: an archive format that lays data contiguously.
+- ~archive/zmex~: an archive format that lays data contiguously.
 
 ** Running examples
 
