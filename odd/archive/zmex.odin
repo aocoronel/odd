@@ -375,6 +375,8 @@ _prepare_dir :: proc(zmex: ^zMEX, dir_fi, root_fi: os.File_Info) -> (err: os.Err
 	files: [dynamic]zMEX_File
 
 	file := os.open(dir_fi.fullpath) or_return
+	defer os.close(file)
+
 	it := os.read_directory_iterator_create(file)
 	defer os.read_directory_iterator_destroy(&it)
 
