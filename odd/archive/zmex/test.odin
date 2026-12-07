@@ -1,9 +1,10 @@
-package odd_archive
+package odd_zmex
 
 import "core:fmt"
 import "core:mem"
 import "core:os"
 import "core:testing"
+import "shared:odd/debug"
 
 @(test)
 _basic :: proc(t: ^testing.T) {
@@ -16,23 +17,23 @@ _basic :: proc(t: ^testing.T) {
 		assert(false, fmt.tprintf("%s", os.error_string(err)))
 	}
 	if extracted, err = unarchive("test.zmex"); err != nil {
-		assert(false, fmt.tprintf("%s", os.error_string(err)))
+		assert(false, fmt.tprintf("%s", err, os.error_string(err)))
 	}
 
 	for i in 0 ..< len(zmex.dirs) {
 		a := zmex.dirs[i]
 		b := zmex.dirs[i]
-		assert(a.dirlen == b.dirlen)
+		assert(a.len == b.len)
 		assert(a.file_count == b.file_count)
-		assert(a.offset == b.offset)
+		assert(a.builder_offset == b.builder_offset)
 		assert(a.perm == b.perm)
 	}
 
 	for i in 0 ..< len(zmex.files) {
 		a := zmex.files[i]
 		b := zmex.files[i]
-		assert(a.filelen == b.filelen)
-		assert(a.fileoffset == b.fileoffset)
+		assert(a.len == b.len)
+		assert(a.builder_offset == b.builder_offset)
 		assert(a.offset == b.offset)
 		assert(a.perm == b.perm)
 		assert(a.type == b.type)
@@ -58,5 +59,6 @@ _test_contents :: proc(zmex, extracted: zMEX) {
 		assert(false, fmt.tprintf("%s", os.error_string(err)))
 	}
 
+	assert(a != nil)
 	assert(string(a) == string(b))
 }
