@@ -29,6 +29,17 @@ This project is the continuation of the unmaintained [[https://codeberg.org/aoco
 
 - ~archive/zmex~: an archive format that lays data contiguously.
 
+** Importing the collections
+
+All collections follow the *exact* same names as Odin's, because I lack creativity to add organizational names. Here's my taste on how to use Odin's and odd's collections together.
+
+#+BEGIN_SRC odin
+import zmex "odd/archive/zmex"
+import bufoi "odd/bufio" // output/input
+import omem "odd/mem"
+// Otherwise just prefix with 'o'
+#+END_SRC
+
 ** Running examples
 
 #+BEGIN_SRC bash
