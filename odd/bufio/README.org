@@ -1,0 +1,24 @@
+* bufio
+
+This collection is going to be in sync with the features provided by ~core/bufio~, but is not meant to be a drop-in replacement.
+
+** Motivation
+
+1. I was using the ~Reader~, expecting ~reader_read~ would fill my byte slices properly, but it wasn't doing that. It took me 3 hours to debug ~archive/zmex~ and to find out it was the reader's fault.
+2. Odin's ~bufio~ is very hard to read, and little documented.
+
+** Changes
+
+~reader.odin~:
+
+- ~reader_read~ will guarantee that the output is fully filled.
+- ~Reader~ is trimmed down. Removed allocator, last byte and last rune support.
+- ~reader_unread_*~ procedures are replaced with ~reader_peek_*~ variants.
+- Utility procedures are removed.
+- Removed ~reader_reset~ and ~reader_destroy~.
+
+~writer.odin~:
+
+- ~Writer~ is trimmed down. Removed allocator.
+
+Remaining files are untouched.
