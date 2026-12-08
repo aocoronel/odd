@@ -61,10 +61,9 @@ reader_buffered :: proc(b: ^Reader) -> int {return b.staged}
 /*
 Writes all requested bytes to p -> assert(written_bytes == n)
 */
-reader_read :: proc(b: ^Reader, p: []byte) -> (n: int, err: io.Error) {
+reader_read :: proc(b: ^Reader, p: []byte) -> (written_bytes: int, err: io.Error) {
+	n: int
 	if n = len(p); n == 0 do return // nothing to do
-
-	written_bytes: int
 
 	for written_bytes < n {
 		if b.pos == b.staged {
@@ -77,7 +76,7 @@ reader_read :: proc(b: ^Reader, p: []byte) -> (n: int, err: io.Error) {
 				if m > 0 {
 					return written_bytes + m, nil
 				}
-				return written_bytes, err
+				return
 			}
 
 			err = reader_read_new_chunk(b)
@@ -85,7 +84,7 @@ reader_read :: proc(b: ^Reader, p: []byte) -> (n: int, err: io.Error) {
 			case .No_Progress, .EOF:
 				return written_bytes, .Unexpected_EOF
 			case:
-				return written_bytes, err
+				return
 			case nil, .Buffer_Full:
 			}
 		}
