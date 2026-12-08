@@ -244,13 +244,13 @@ reader_read_new_chunk :: proc(b: ^Reader) -> io.Error {
 	for i := b.max_consecutive_empty_reads; i > 0; i -= 1 {
 		// Try to append
 		n, err := io.read(b.reader, b.buf[b.staged:])
+		if n > 0 {
+			b.staged += n
+			return nil
+		}
 		#partial switch err {
 		case nil:
-			b.staged += n
-			if n > 0 do return nil
-		case .EOF:
-			b.staged += n
-			return .EOF
+			continue
 		case:
 			return err
 		}
