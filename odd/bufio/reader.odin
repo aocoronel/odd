@@ -30,9 +30,17 @@ reader_init :: proc(
 	max_consecutive_empty_reads := DEFAULT_MAX_CONSECUTIVE_EMPTY_READS,
 ) {
 	assert(len(buf) >= MIN_BUF_SIZE)
-	b.reader = reader
+	#force_inline reader_reset(b, reader)
 	b.max_consecutive_empty_reads = max_consecutive_empty_reads
 	b.buf = buf
+}
+
+/*
+Reset positions and reader to reuse the same Reader buffer
+*/
+reader_reset :: proc(b: ^Reader, r: io.Reader) {
+	b.pos, b.staged = 0, 0
+	b.reader = reader
 }
 
 /*

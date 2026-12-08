@@ -15,7 +15,7 @@ This collection is going to be in sync with the features provided by ~core/bufio
 - ~Reader~ is trimmed down. Removed allocator, last byte and last rune support.
 - ~reader_unread_*~ procedures are replaced with ~reader_peek_*~ variants.
 - Utility procedures are removed.
-- Removed ~reader_reset~ and ~reader_destroy~.
+- Remove ~reader_destroy~.
 
 ~writer.odin~:
 
