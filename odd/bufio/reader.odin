@@ -59,7 +59,7 @@ Returns the number of bytes that have been writted into the current buffer
 reader_buffered :: proc(b: ^Reader) -> int {return b.staged}
 
 /*
-Writes all requested bytes to p -> assert(written_bytes == n)
+Writes all requested bytes to p
 */
 reader_read :: proc(b: ^Reader, p: []byte) -> (written_bytes: int, err: io.Error) {
 	n: int
@@ -72,11 +72,8 @@ reader_read :: proc(b: ^Reader, p: []byte) -> (written_bytes: int, err: io.Error
 			// NOTE(aoc): if buffer is tinier, perform an unbuffered read
 			if n - written_bytes >= len(b.buf) {
 				m: int
-				m, err = io.read(b.reader, p[written_bytes:])
-				if m > 0 {
-					return written_bytes + m, nil
-				}
-				return
+				m, err = read_retry(b.reader, p[written_bytes:], b.max_consecutive_empty_reads)
+				return written_bytes + m, err
 			}
 
 			err = reader_read_new_chunk(b)
@@ -255,18 +252,43 @@ reader_read_new_chunk :: proc(b: ^Reader) -> io.Error {
 		return .Buffer_Full
 	}
 
-	for i := b.max_consecutive_empty_reads; i > 0; i -= 1 {
-		// Try to append
-		n, err := io.read(b.reader, b.buf[b.staged:])
-		// EOF can carry written data
-		// Subsequent EOFs will be returned
-		if n > 0 {
-			b.staged += n
-			return nil
+	m, err := read_retry(b.reader, b.buf[b.staged:], b.max_consecutive_empty_reads)
+	b.staged += m
+	return
+}
+
+/*
+Tries to read until max_consecutive_empty_reads
+*/
+read_retry :: #force_inline proc(
+	r: io.Reader,
+	p: []byte,
+	max_consecutive_empty_reads: int,
+) -> (
+	written_bytes: int,
+	err: io.Error,
+) {
+	ASSERT_MSG ::
+		"Odin's bufio handles a case where a read can be negative. I don't think it ever happens. " +
+		"So I'm leaving this here to warn anyone who gets a negative read. Just in case."
+
+	p := p
+	for len(p) > 0 {
+		n: int
+		out: {
+			for i := max_consecutive_empty_reads; i > 0; i -= 1 {
+				n, err = io.read(r, p)
+				assert(n >= 0, ASSERT_MSG)
+				// Ignore EOF with data
+				if n > 0 {break out}
+				if err == nil {continue} else {return 0, err}
+			}
+			return written_bytes, .No_Progress
 		}
-		if err == nil {continue} else {return err}
+		written_bytes += n
+		p = p[n:]
 	}
-	return .No_Progress
+	return written_bytes, nil
 }
 
 /*
