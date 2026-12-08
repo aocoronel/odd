@@ -183,6 +183,8 @@ writer_read_from :: proc(b: ^Writer, r: io.Reader) -> (written_bytes: i64, err: 
 		n: int
 		n, err = read_retry(r, b.buf[b.staged:], b.max_consecutive_empty_writes)
 		written_bytes += i64(n)
+		b.staged += n
+		writer_flush(b) or_return
 		#partial switch err {
 		case .EOF:
 			return written_bytes, nil
@@ -190,7 +192,6 @@ writer_read_from :: proc(b: ^Writer, r: io.Reader) -> (written_bytes: i64, err: 
 			return
 		case nil:
 		}
-		writer_flush(b) or_return
 	}
 }
 
