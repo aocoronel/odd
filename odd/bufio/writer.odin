@@ -7,8 +7,8 @@ import "core:unicode/utf8"
 // Writer is a buffered wrapper for an io.Writer
 Writer :: struct {
 	buf:                          []byte,
-	wr:                           io.Writer,
-	n:                            int,
+	writer:                       io.Writer,
+	pos:                          int,
 	err:                          io.Error,
 	max_consecutive_empty_writes: int,
 }
@@ -25,8 +25,8 @@ writer_size :: proc(b: ^Writer) -> int {
 }
 
 writer_reset :: proc(b: ^Writer, w: io.Writer) {
-	b.wr = w
-	b.n = 0
+	b.writer = w
+	b.pos = 0
 	b.err = nil
 }
 
@@ -35,34 +35,34 @@ writer_flush :: proc(b: ^Writer) -> io.Error {
 	if b.err != nil {
 		return b.err
 	}
-	if b.n == 0 {
+	if b.pos == 0 {
 		return nil
 	}
 
-	n, err := io.write(b.wr, b.buf[0:b.n])
-	if n < b.n && err == nil {
+	n, err := io.write(b.writer, b.buf[0:b.pos])
+	if n < b.pos && err == nil {
 		err = .Short_Write
 	}
 	if err != nil {
-		if n > 0 && n < b.n {
-			copy(b.buf[:b.n - n], b.buf[n:b.n])
+		if n > 0 && n < b.pos {
+			copy(b.buf[:b.pos - n], b.buf[n:b.pos])
 		}
-		b.n -= n
+		b.pos -= n
 		b.err = err
 		return err
 	}
-	b.n = 0
+	b.pos = 0
 	return nil
 }
 
 // writer_available returns how many bytes are unused in the buffer
 writer_available :: proc(b: ^Writer) -> int {
-	return len(b.buf) - b.n
+	return len(b.buf) - b.pos
 }
 
 // writer_buffered returns the number of bytes that have been writted into the current buffer
 writer_buffered :: proc(b: ^Writer) -> int {
-	return b.n
+	return b.pos
 }
 
 // writer_write writes the contents of p into the buffer
@@ -73,7 +73,7 @@ writer_write :: proc(b: ^Writer, p: []byte) -> (n: int, err: io.Error) {
 	for len(p) > writer_available(b) && b.err == nil {
 		m: int
 		if writer_buffered(b) == 0 {
-			m, b.err = io.write(b.wr, p)
+			m, b.err = io.write(b.writer, p)
 			if m < 0 && b.err == nil {
 				b.err = .Negative_Write
 				break
@@ -82,8 +82,8 @@ writer_write :: proc(b: ^Writer, p: []byte) -> (n: int, err: io.Error) {
 				b.err = .Short_Write
 			}
 		} else {
-			m = copy(b.buf[b.n:], p)
-			b.n += m
+			m = copy(b.buf[b.pos:], p)
+			b.pos += m
 			writer_flush(b)
 		}
 		n += m
@@ -92,8 +92,8 @@ writer_write :: proc(b: ^Writer, p: []byte) -> (n: int, err: io.Error) {
 	if b.err != nil {
 		return n, b.err
 	}
-	m := copy(b.buf[b.n:], p)
-	b.n += m
+	m := copy(b.buf[b.pos:], p)
+	b.pos += m
 	m += n
 	return m, nil
 }
@@ -111,8 +111,8 @@ writer_write_byte :: proc(b: ^Writer, c: byte) -> io.Error {
 		_, err := writer_write(b, single[:])
 		return err
 	}
-	b.buf[b.n] = c
-	b.n += 1
+	b.buf[b.pos] = c
+	b.pos += 1
 	return nil
 }
 
@@ -145,8 +145,8 @@ writer_write_rune :: proc(b: ^Writer, r: rune) -> (size: int, err: io.Error) {
 	}
 
 	buf, size = utf8.encode_rune(r)
-	copy(b.buf[b.n:], buf[:size])
-	b.n += size
+	copy(b.buf[b.pos:], buf[:size])
+	b.pos += size
 	return
 }
 
@@ -178,7 +178,7 @@ writer_read_from :: proc(b: ^Writer, r: io.Reader) -> (n: i64, err: io.Error) {
 		m: int
 		nr := 0
 		for nr < b.max_consecutive_empty_writes {
-			m, err = io.read(r, b.buf[b.n:])
+			m, err = io.read(r, b.buf[b.pos:])
 			if m != 0 || err != nil {
 				break
 			}
@@ -187,7 +187,7 @@ writer_read_from :: proc(b: ^Writer, r: io.Reader) -> (n: i64, err: io.Error) {
 		if nr == b.max_consecutive_empty_writes {
 			return n, .No_Progress
 		}
-		b.n += m
+		b.pos += m
 		n += i64(m)
 		if err != nil {
 			break
