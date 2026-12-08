@@ -293,6 +293,8 @@ read_retry :: #force_inline proc(
 
 /*
 Streams the reader contents to writer stream.
+
+Works like writer_read_from.
 */
 reader_write_to :: proc(b: ^Reader, w: io.Writer) -> (written_bytes: i64, err: io.Error) {
 	for {
