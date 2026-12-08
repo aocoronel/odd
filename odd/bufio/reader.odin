@@ -40,7 +40,7 @@ Reset positions and reader to reuse the same Reader buffer
 */
 reader_reset :: proc(b: ^Reader, r: io.Reader) {
 	b.pos, b.staged = 0, 0
-	b.reader = reader
+	b.reader = r
 }
 
 /*
@@ -254,7 +254,7 @@ reader_read_new_chunk :: proc(b: ^Reader) -> io.Error {
 
 	m, err := read_retry(b.reader, b.buf[b.staged:], b.max_consecutive_empty_reads)
 	b.staged += m
-	return
+	return err
 }
 
 /*
@@ -281,7 +281,7 @@ read_retry :: #force_inline proc(
 				assert(n >= 0, ASSERT_MSG)
 				// Ignore EOF with data
 				if n > 0 {break out}
-				if err == nil {continue} else {return 0, err}
+				if err == nil {continue} else {return}
 			}
 			return written_bytes, .No_Progress
 		}
@@ -301,8 +301,6 @@ reader_write_to :: proc(b: ^Reader, w: io.Writer) -> (written_bytes: i64, err: i
 
 			err = reader_read_new_chunk(b)
 			#partial switch err {
-			case .No_Progress:
-				return written_bytes, .Unexpected_EOF
 			case .EOF:
 				return written_bytes, nil
 			case:
