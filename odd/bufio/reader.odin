@@ -16,7 +16,7 @@ Reader :: struct {
 }
 
 MIN_BUF_SIZE :: 1 << 4 // 16 bytes
-DEFAULT_MAX_CONSECUTIVE_EMPTY_READS :: 128
+DEFAULT_MAX_CONSECUTIVE_ATTEMPTS :: 128
 
 /*
 Initializes using a user provided buffer
@@ -27,7 +27,7 @@ reader_init :: proc(
 	b: ^Reader,
 	reader: io.Reader,
 	buf: []byte,
-	max_consecutive_empty_reads := DEFAULT_MAX_CONSECUTIVE_EMPTY_READS,
+	max_consecutive_empty_reads := DEFAULT_MAX_CONSECUTIVE_ATTEMPTS,
 ) {
 	assert(len(buf) >= MIN_BUF_SIZE)
 	#force_inline reader_reset(b, reader)
@@ -62,7 +62,7 @@ reader_buffered :: proc(b: ^Reader) -> int {return b.staged}
 Writes all requested bytes to p -> assert(written_bytes == n)
 */
 reader_read :: proc(b: ^Reader, p: []byte) -> (n: int, err: io.Error) {
-	if n = len(p); n == 0 do return
+	if n = len(p); n == 0 do return // nothing to do
 
 	written_bytes: int
 
@@ -104,7 +104,7 @@ Skips the next 'n' bytes, and returns the number of bytes that were discarded
 */
 reader_discard :: proc(b: ^Reader, n: int) -> (discarded: int, err: io.Error) {
 	if n < 0 do return 0, .Negative_Count
-	if n == 0 do return
+	if n == 0 do return // nothing to do
 
 	skipped_bytes: int
 
@@ -136,7 +136,7 @@ Subsequent reader calls invalidate the returned buffer.
 */
 reader_peek :: proc(b: ^Reader, n: int) -> (data: []byte, err: io.Error) {
 	if n < 0 do return nil, .Negative_Count
-	if n == 0 do return
+	if n == 0 do return // nothing to do
 
 	if b.pos == b.staged {
 		b.pos, b.staged = 0, 0
@@ -150,7 +150,7 @@ reader_peek :: proc(b: ^Reader, n: int) -> (data: []byte, err: io.Error) {
 		}
 	}
 
-	if b.pos + n > b.staged do return nil, .Invalid_Offset
+	if b.pos + n > b.staged do return nil, .Short_Buffer
 
 	return b.buf[b.pos:b.pos + n], nil
 }
@@ -257,6 +257,8 @@ reader_read_new_chunk :: proc(b: ^Reader) -> io.Error {
 	for i := b.max_consecutive_empty_reads; i > 0; i -= 1 {
 		// Try to append
 		n, err := io.read(b.reader, b.buf[b.staged:])
+		// EOF can carry written data
+		// Subsequent EOFs will be returned
 		if n > 0 {
 			b.staged += n
 			return nil
