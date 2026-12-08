@@ -11,8 +11,6 @@ Each variant, is the number of types that can be allocated.
 
 Freeing the memory is done by free(T1)
 
-Doesn't support slices.
-
 Example:
 
 	str, float, array := bundle(string, f64, [12]u8)
