@@ -165,7 +165,7 @@ reader_peek_byte :: proc(b: ^Reader) -> (c: byte, err: io.Error) {
 Reads and returns a single byte
 */
 reader_read_byte :: proc(b: ^Reader) -> (c: byte, err: io.Error) {
-	c, err = #force_inline reader_peek_byte(b)
+	c = #force_inline reader_peek_byte(b) or_return
 	b.pos += 1
 	return
 }
@@ -219,7 +219,7 @@ Invalid rune:
 - Consumes one byte and returns utf8.RUNE_ERROR (U+FFFD) in 'r', with a size of 1
 */
 reader_read_rune :: proc(b: ^Reader) -> (r: rune, size: int, err: io.Error) {
-	r, size, err = #force_inline reader_peek_rune(b)
+	r, size = #force_inline reader_peek_rune(b) or_return
 	b.pos += size
 	return
 }
