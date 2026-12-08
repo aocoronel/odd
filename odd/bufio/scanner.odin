@@ -156,7 +156,7 @@ scan :: proc(s: ^Scanner) -> bool {
 					s.successive_empty_token_count += 1
 
 					if s.max_consecutive_empty_reads <= 0 {
-						s.max_consecutive_empty_reads = DEFAULT_MAX_CONSECUTIVE_EMPTY_READS
+						s.max_consecutive_empty_reads = DEFAULT_MAX_CONSECUTIVE_ATTEMPTS
 					}
 					if s.successive_empty_token_count > s.max_consecutive_empty_reads {
 						set_err(s, .No_Progress)
@@ -232,7 +232,7 @@ scan :: proc(s: ^Scanner) -> bool {
 			loop += 1
 
 			if s.max_consecutive_empty_reads <= 0 {
-				s.max_consecutive_empty_reads = DEFAULT_MAX_CONSECUTIVE_EMPTY_READS
+				s.max_consecutive_empty_reads = DEFAULT_MAX_CONSECUTIVE_ATTEMPTS
 			}
 			if loop > s.max_consecutive_empty_reads {
 				if could_be_too_short {
