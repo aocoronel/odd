@@ -18,10 +18,9 @@ This project is the continuation of the unmaintained [[https://codeberg.org/aoco
 
 - ~debug~: backtrace on relevant signals.
 - ~encoding/csv.odin~: dead simple CSV parser.
-- ~encoding/tokenizer~: simple tokenizer, that supports text, integers and comma.
 - ~flags~: reimagination of ~odin/flags~, based on ~aocoronel/aoclibs~ Crown library.
-- ~mem/allocate.odin~: allocate multiple types at once.
-- ~os/pipe.odin~: thin wrapper for ~os.process_exec~ and ~os.process_start~.
+- ~mem/bundle.odin~: allocate multiple types and slices in a single allocation.
+- ~simd~: take slices and arrays by pointer as SIMD Vectors.
 - ~terminal/terminal_size.odin~: cross-platform terminal size.
 - ~thread~: thread pool inspired by [[https://www.dgtlgrove.com/p/multi-core-by-default][Multicore by default]].
 
@@ -36,8 +35,8 @@ All collections follow the *exact* same names as Odin's, because I lack creativi
 #+BEGIN_SRC odin
 import zmex "odd/archive/zmex"
 import bufoi "odd/bufio" // output/input
-import omem "odd/mem"
 // Otherwise just prefix with 'o'
+import omem "odd/mem"
 #+END_SRC
 
 ** Running examples
