@@ -51,7 +51,12 @@ reader_size :: proc(b: ^Reader) -> int {return len(b.buf)}
 /*
 Returns the number of bytes that can be read from the current buffer
 */
-reader_buffered :: proc(b: ^Reader) -> int {return b.staged - b.pos}
+reader_available :: proc(b: ^Reader) -> int {return b.staged - b.pos}
+
+/*
+Returns the number of bytes that have been writted into the current buffer
+*/
+reader_buffered :: proc(b: ^Reader) -> int {return b.staged}
 
 /*
 Writes all requested bytes to p -> assert(written_bytes == n)
