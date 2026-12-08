@@ -237,7 +237,7 @@ _writer_proc :: proc(
 		n = i64(n_int)
 		return
 	case .Query:
-		return io.query_utility({.Flush, .Write, .Destroy, .Query})
+		return io.query_utility({.Flush, .Write, .Query})
 	}
 	return 0, .Unsupported
 }

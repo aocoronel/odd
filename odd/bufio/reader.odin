@@ -309,7 +309,7 @@ reader_proc :: proc(
 	case .Read:
 		return io._i64_err(reader_read(b, p))
 	case .Query:
-		return io.query_utility({.Read, .Destroy, .Query})
+		return io.query_utility({.Read, .Query})
 	}
 	return 0, .Unsupported
 }
