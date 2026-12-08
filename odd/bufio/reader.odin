@@ -308,6 +308,13 @@ reader_to_stream :: proc(b: ^Reader) -> (s: io.Stream) {
 	return
 }
 
+/*
+Converts a Reader into an io.Reader
+*/
+reader_to_reader :: proc(b: ^Reader) -> (s: io.Reader) {
+	return reader_to_stream(b)
+}
+
 @(private)
 reader_proc :: proc(
 	stream_data: rawptr,
