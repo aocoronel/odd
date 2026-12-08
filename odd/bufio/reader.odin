@@ -74,8 +74,10 @@ reader_read :: proc(b: ^Reader, p: []byte) -> (n: int, err: io.Error) {
 			if n - written_bytes >= len(b.buf) {
 				m: int
 				m, err = io.read(b.reader, p[written_bytes:])
-				if err != nil do return written_bytes, err
-				return written_bytes + m, nil
+				if m > 0 {
+					return written_bytes + m, nil
+				}
+				return written_bytes, err
 			}
 
 			err = reader_read_new_chunk(b)
@@ -263,12 +265,7 @@ reader_read_new_chunk :: proc(b: ^Reader) -> io.Error {
 			b.staged += n
 			return nil
 		}
-		#partial switch err {
-		case nil:
-			continue
-		case:
-			return err
-		}
+		if err == nil {continue} else {return err}
 	}
 	return .No_Progress
 }
