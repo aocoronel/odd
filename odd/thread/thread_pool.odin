@@ -157,8 +157,9 @@ create_pool :: proc(
 
 wait_single :: proc(pool: ^Pool) {
 	for {
-		if intrinsics.atomic_load_explicit(&pool.commands_pending, .Acquire) == 0 do break
-		intrinsics.cpu_relax()
+		pending := intrinsics.atomic_load_explicit(&pool.commands_pending, .Acquire)
+		if pending == 0 do break
+		sync.futex_wait(cast(^sync.Futex)&pool.commands_pending, pending)
 	}
 }
 

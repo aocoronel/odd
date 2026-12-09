@@ -26,10 +26,10 @@ thread :: proc() {
 	{
 		err: os.Error
 		// The main thread context is passed to the threads
-		pool, err = ethread.init(8, context_name = "pool1")
-		if err != nil { return }
-		pool2, err = ethread.init(8, context_name = "pool2")
-		if err != nil { return }
+		pool, err = ethread.init(8, priority = .High, context_name = "pool1")
+		if err != nil {return}
+		pool2, err = ethread.init(8, priority = .High, context_name = "pool2")
+		if err != nil {return}
 	}
 	end = time.now()
 	fmt.println("Initialization took:", time.diff(start, end))
@@ -108,12 +108,12 @@ thread :: proc() {
 		}
 		othread.wait(pool2, pool)
 	}
-	end = time.now()
-	fmt.println("Recursion took:", time.diff(start, end))
 
 	// Wait all commands to finish, and join threads.
 	// The pool cannot be reused
 	othread.join(pool2, pool)
+	end = time.now()
+	fmt.println("Recursion took:", time.diff(start, end))
 }
 
 foo :: proc(args: []rawptr) {
@@ -178,7 +178,7 @@ rc_thread :: proc(args: []rawptr) {
 				rc(othread.get_context_pool(), fs, pool)
 			}
 		} else {
-			fmt.println(name, f.fullpath)
+			// fmt.println(name, f.fullpath)
 		}
 	}
 }

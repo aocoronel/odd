@@ -19,10 +19,10 @@ as convenience, and as an example.
 Command_Proc :: proc(args: []rawptr)
 
 Command :: struct {
-	data:      []rawptr,     // 16
+	data:      []rawptr, // 16
 	procedure: Command_Proc, // 8
-	done:      i32,          // 4
-	counter:   i32,          // 4
+	done:      i32, // 4
+	counter:   i32, // 4
 }
 
 @(private)
@@ -58,7 +58,7 @@ init :: proc(
 		pool,
 		runner,
 		config = {{b, nil, nil, nil, nil, nil, nil, nil}, context_name, priority, pass_context},
-	) { return }
+	) {return}
 	return
 }
 
@@ -105,7 +105,12 @@ runner :: proc(t: ^thread.Thread) {
 
 			last_out := intrinsics.atomic_sub_explicit(&command.done, 1, .Acq_Rel) - 1 == 0
 			if last_out {
-				intrinsics.atomic_sub_explicit(&pool.commands_pending, 1, .Release)
+				sync.futex_signal(cast(^sync.Futex)&command.done)
+				finished :=
+					intrinsics.atomic_sub_explicit(&pool.commands_pending, 1, .Release) - 1 == 0
+				if finished {
+					sync.futex_signal(cast(^sync.Futex)&pool.commands_pending)
+				}
 			}
 		}
 	}
@@ -194,8 +199,9 @@ wait_command :: proc {
 
 wait_command_single :: proc "contextless" (command: ^Command) {
 	for {
-		if intrinsics.atomic_load_explicit(&command.done, .Acquire) == 0 do break
-		intrinsics.cpu_relax()
+		pending := intrinsics.atomic_load_explicit(&command.done, .Acquire)
+		if pending == 0 do break
+		sync.futex_wait(cast(^sync.Futex)&command.done, u32(pending))
 	}
 }
 
