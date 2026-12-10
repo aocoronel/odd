@@ -23,20 +23,19 @@ TBD:
 - Pool has 8 bytes missing, that could have something useful
 */
 
-Pool :: struct {
+Pool :: struct #align (64) {
 	// Virtual memory. See create_pool()
-	queue:            []rawptr,
-	threads:          []^thread.Thread,
+	queue:       []rawptr,
+	beacon:      []int,
+	threads:     []^thread.Thread,
 	// Commands in the queue. It's atomic
-	len:              int,
-	// Commands to be done. It's atomic
-	commands_pending: int,
+	len:         int,
 	// Lock queue append in submit()
-	queue_mutex:      sync.Mutex,
+	queue_mutex: sync.Mutex,
 	// Broadcasts to all threads. It's atomic
-	sema:             sync.Futex,
-	// 8 bytes missing for a 64 byte struct
+	sema:        sync.Futex,
 }
+#assert(size_of(Pool) == 64)
 
 Config :: struct {
 	args:         [thread.MAX_USER_ARGUMENTS]rawptr,
@@ -50,14 +49,6 @@ DEFAULT_CONFIG :: Config {
 	priority     = .Normal,
 	context_name = "thread",
 	pass_context = true,
-}
-
-/*
-Waits until all threads finished all commands.
-*/
-wait :: proc {
-	wait_single,
-	wait_multiple,
 }
 
 /*
@@ -95,14 +86,14 @@ Purposefully, we don't check if writing to the queue is allowed,
 since we assume there consumers >= producers, plus resetting
 This may be changed.
 */
-submit :: proc "contextless" (pool: ^Pool, elem: rawptr) {
+submit :: proc "contextless" (pool: ^Pool, workers: int, elem: rawptr) {
 	{
 		sync.guard(&pool.queue_mutex)
 		idx := get_queue(pool, pool.len)
 		pool.queue[idx] = elem
+		pool.beacon[idx] = workers
 		intrinsics.atomic_add_explicit(&pool.len, 1, .Release)
 	}
-	intrinsics.atomic_add_explicit(&pool.commands_pending, 1, .Relaxed)
 	sema_post(&pool.sema)
 }
 
@@ -117,7 +108,7 @@ get_queue :: #force_inline proc "contextless" (pool: ^Pool, i: int) -> int {
 Sends a stop sentinel, gracefully quitting the threads.
 */
 stop :: #force_inline proc "contextless" (pool: ^Pool) {
-	submit(pool, nil)
+	submit(pool, len(pool.threads), nil)
 }
 
 /*
@@ -137,7 +128,7 @@ To cleanup, use destroy()
 @(require_results)
 create_pool :: proc(
 	thread_count: int = -1,
-	reserve: uint = mem.Gigabyte when size_of(uintptr) == 8 else 128 * mem.Megabyte,
+	reserve: uint = 1 << 25, // 16 MB + 16 MB
 	allocator := context.allocator,
 ) -> (
 	pool: ^Pool,
@@ -151,24 +142,15 @@ create_pool :: proc(
 	pool.threads = make([]^thread.Thread, count) or_return
 	defer if err != nil do delete(pool.threads)
 	memory := virtual.reserve_and_commit(reserve) or_return
-	pool.queue = transmute([]rawptr)memory[:reserve / size_of(rawptr)]
+
+	elements := (reserve / 2) / size_of(rawptr)
+
+	pool.queue = transmute([]rawptr)memory[elements:]
+	pool.beacon = transmute([]int)memory[:elements]
 	return
 }
 
-wait_single :: proc(pool: ^Pool) {
-	for {
-		pending := intrinsics.atomic_load_explicit(&pool.commands_pending, .Acquire)
-		if pending == 0 do break
-		sync.futex_wait(cast(^sync.Futex)&pool.commands_pending, pending)
-	}
-}
-
-wait_multiple :: proc(pools: ..^Pool) {
-	for pool in pools do wait(pool)
-}
-
 join_single :: proc(pool: ^Pool) {
-	wait(pool)
 	stop(pool)
 	thread.join_multiple(..pool.threads[:])
 }

@@ -18,12 +18,13 @@ as convenience, and as an example.
 
 Command_Proc :: proc(args: []rawptr)
 
-Command :: struct {
+Command :: struct #align (64) {
 	data:      []rawptr, // 16
 	procedure: Command_Proc, // 8
-	done:      i32, // 4
-	counter:   i32, // 4
+	done:      ^u32, // 8
+	padd:      [32]u8,
 }
+#assert(size_of(Command) == 64)
 
 @(private)
 Pool :: othread.Pool
@@ -90,26 +91,23 @@ runner :: proc(t: ^thread.Thread) {
 
 		for _ in 0 ..< commands_left {
 			idx := othread.get_queue(pool, cursor)
-			command := cast(^Command)pool.queue[idx]
-
 			cursor += 1
+			for {
+				i := intrinsics.atomic_sub_explicit(&pool.beacon[idx], 1, .Acq_Rel) - 1
+				if i < 0 do break
 
-			if command == nil do break die
+				command := cast(^Command)pool.queue[idx]
+				if command == nil do break die
 
-			context.user_ptr = command
-
-			for i in othread.next(&command.counter, cast(i32)len(pool.threads)) {
+				context.user_ptr = command
 				context.user_index = int(i)
-				command.procedure(command.data)
-			}
 
-			last_out := intrinsics.atomic_sub_explicit(&command.done, 1, .Acq_Rel) - 1 == 0
-			if last_out {
-				sync.futex_signal(cast(^sync.Futex)&command.done)
-				finished :=
-					intrinsics.atomic_sub_explicit(&pool.commands_pending, 1, .Release) - 1 == 0
-				if finished {
-					sync.futex_signal(cast(^sync.Futex)&pool.commands_pending)
+				command.procedure(command.data)
+
+				last_out := intrinsics.atomic_sub_explicit(command.done, 1, .Acq_Rel) - 1 == 0
+				if last_out {
+					sync.futex_signal(cast(^sync.Futex)command.done)
+					break
 				}
 			}
 		}
@@ -140,6 +138,8 @@ add_command :: proc(
 
 	command = new(Command) or_return
 	defer if err != nil do free(command)
+	command.done = new(u32) or_return
+	defer if err != nil do free(command.done)
 	args := make([]rawptr, len(data)) or_return
 	defer if err != nil do delete(args)
 
@@ -147,9 +147,43 @@ add_command :: proc(
 
 	command.procedure = procedure
 	command.data = args
-	intrinsics.atomic_store_explicit(&command.done, i32(len(pool.threads)), .Relaxed) // to surpress warning
+	intrinsics.atomic_store_explicit(command.done, u32(len(pool.threads)), .Relaxed) // to surpress warning
 
-	othread.submit(pool, command)
+	othread.submit(pool, len(pool.threads), command)
+
+	return
+}
+
+chain_command :: proc(
+	pool: ^Pool,
+	cmd: ^Command,
+	procedure: Command_Proc,
+	data: ..rawptr,
+	allocator := context.temp_allocator,
+) -> (
+	command: ^Command,
+	err: rt.Allocator_Error,
+) #optional_allocator_error {
+	context.allocator = allocator
+
+	// _command, _args, _err := omem.bundle_slice2(Command, rawptr, [2]int{1, len(data)})
+	// if _err != nil do return nil, _err
+	// command = &_command[0]
+	// args := _args[:len(data)]
+
+	command = new(Command) or_return
+	defer if err != nil do free(command)
+	args := make([]rawptr, len(data)) or_return
+	defer if err != nil do delete(args)
+
+	copy_slice(args[:], data[:])
+
+	command.procedure = procedure
+	command.data = args
+	command.done = cmd.done
+	intrinsics.atomic_add_explicit(command.done, u32(len(pool.threads)), .Relaxed) // to surpress warning
+
+	othread.submit(pool, len(pool.threads), command)
 
 	return
 }
@@ -198,10 +232,11 @@ wait_command :: proc {
 }
 
 wait_command_single :: proc "contextless" (command: ^Command) {
+	context = rt.default_context()
 	for {
-		pending := intrinsics.atomic_load_explicit(&command.done, .Acquire)
+		pending := intrinsics.atomic_load_explicit(command.done, .Acquire)
 		if pending == 0 do break
-		sync.futex_wait(cast(^sync.Futex)&command.done, u32(pending))
+		sync.futex_wait(cast(^sync.Futex)command.done, u32(pending))
 	}
 }
 
