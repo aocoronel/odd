@@ -136,8 +136,8 @@ bundle_slice2 :: #force_inline proc(
 	allocator := context.allocator,
 	loc := #caller_location,
 ) -> (
-	p1: ^T1,
-	p2: ^T2,
+	p1: [^]T1,
+	p2: [^]T2,
 	err: rt.Allocator_Error,
 ) {
 	align2 :: align_of(T2)
@@ -168,9 +168,9 @@ bundle_slice3 :: #force_inline proc(
 	allocator := context.allocator,
 	loc := #caller_location,
 ) -> (
-	p1: ^T1,
-	p2: ^T2,
-	p3: ^T3,
+	p1: [^]T1,
+	p2: [^]T2,
+	p3: [^]T3,
 	err: rt.Allocator_Error,
 ) {
 	align2 :: align_of(T2)
@@ -204,10 +204,10 @@ bundle_slice4 :: #force_inline proc(
 	allocator := context.allocator,
 	loc := #caller_location,
 ) -> (
-	p1: ^T1,
-	p2: ^T2,
-	p3: ^T3,
-	p4: ^T4,
+	p1: [^]T1,
+	p2: [^]T2,
+	p3: [^]T3,
+	p4: [^]T4,
 	err: rt.Allocator_Error,
 ) {
 	align2 :: align_of(T2)
