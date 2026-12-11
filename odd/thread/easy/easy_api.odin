@@ -232,11 +232,10 @@ wait_command :: proc {
 }
 
 wait_command_single :: proc "contextless" (command: ^Command) {
-	context = rt.default_context()
 	for {
 		pending := intrinsics.atomic_load_explicit(command.done, .Acquire)
 		if pending == 0 do break
-		sync.futex_wait(cast(^sync.Futex)command.done, u32(pending))
+		othread.futex_wait(cast(^sync.Futex)command.done, u32(pending))
 	}
 }
 

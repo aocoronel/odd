@@ -127,11 +127,21 @@ Returns a new value for last_gen
 */
 @(futex = .Wait)
 sema_wait :: proc "contextless" (sema: ^sync.Futex, last_gen: sync.Futex) -> sync.Futex {
-	sync.futex_wait(sema, u32(last_gen))
+	futex_wait(sema, u32(last_gen))
 	when ODIN_VALGRIND_SUPPORT {
 		vg.helgrind_sem_wait_post(sema)
 	}
-	return last_gen + 1
+	return intrinsics.atomic_load_explicit(sema, .Acquire)
+}
+
+futex_wait :: proc "contextless" (f: ^sync.Futex, expected: u32) {
+	for _ in 0 ..< 4096 {
+		if u32(intrinsics.atomic_load_explicit(f, .Acquire)) != expected do return
+		intrinsics.cpu_relax()
+	}
+	if u32(intrinsics.atomic_load_explicit(f, .Acquire)) == expected {
+		sync.futex_wait(f, expected)
+	}
 }
 
 /*
