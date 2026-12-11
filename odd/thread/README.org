@@ -9,55 +9,135 @@ Inspired by:
 - https://www.dgtlgrove.com/p/multi-core-by-default
 - https://github.com/aocoronel/aoclibs/blob/main/src/thread.c
 
-** Features
+** Highlights
 
 - Enqueue commands from any thread, to any pool.
-- Commands are executed by all threads, not just one.
-- Provides ~range~ for lock-free iterations.
-- Provides ~next_static~ and ~next_dynamic~ for lock-free iterations with work-stealing.
-- Set a custom thread ~runner~.
+- Commands *can* be executed by all threads, not just one.
+- Provides ~range~ for lock-free iterations without shared state.
+- Provides ~next_static~ and ~next_dynamic~ for lock-free iterations with work-stealing with shared state.
+- The implementation is demangled for reusing parts of it and making a different one.
 
-Making a universal library that can beautifully handle all use cases is impossible, or would be extensibly complicated. For example, I've been working on a ~wait~ procedure that can perfeclty wait on all pools, and tell when they are done, but if there is a pool that is independent and can add commands at any time, it requires a different approach, possibly at the user level.
+** Motivation
 
-This API tries to be both simple and extensible. Many convenience procedures are available at [[./easy]], but you can use the parts to make your own high level API, accordingly to your specific cases.
+Making a universal library that can beautifully handle all use cases is impossible, or would be extensibly complicated. Thus, I don't want a single API, but a way to make a new one for specific cases. Many convenience procedures are available at [[./easy]].
+
+** Performance
+
+*Note:* I'm very bad at benchmarking.
+
+Using ~ethread.runner~ and adding a command that does nothing, takes around ~100µs~ in average, with very good hits that reach ~9µs~. This is just using the API to do *nothing*. That's the cost from ~futex_wait~, pretty much alone, to park threads that doesn't have anything to do.
+
+I don't have a good example to benchmark the API under high pressure.
 
 ** Implementation design
 
 The common job system approach will have a queue, where each thread tries to dequeue, and get a unique command to execute. This had several issues, where many threads are trying to dequeue at the same time; commands have variadic execution times; command are executed out of order; and maybe something else I didn't figure out.
 
-In this pool all threads will run the same command.
-
-The pool contains a queue, allocated with the virtual allocator, avoiding reallocation churn. Appending new commands to the queue uses a mutex lock, but reading a command doesn't. In case, the queue wasn't resetted and it is now full, it will behave like a ring. Each append will broadcast all waiting threads to check the new command(s).
-
-Because all threads execute the same command, performing work-stealing at the user level is very cheap, only requiring a single atomic variable. See the example below. But it doesn't mean that all threads will actually run all commands, because they will also attempt to steal the command from other threads. This takes it very close to ordered command execution, without unnecessary waiting from the threads that already did their part.
-
-Because we treat everything as a command, even to reset the state of the pool or to shut it down is done through a command.
-
-Most importantly, the Pool implementation easily allows threads to enqueue commands not only to theirselves, but also to another pool.
-
-** Take a taste
-
-Note: this example isn't really faster than a single thread one, but it works.
-
-A runnable example is at [[../../examples/]].
+The pool contains a queue, allocated with the virtual allocator, avoiding reallocation churn. Appending new commands to the queue uses a mutex lock, but reading a command doesn't. In case, the queue wasn't reset and it is now full, it will behave like a ring. Each append will broadcast all waiting threads to check the new command(s).
 
 #+BEGIN_SRC odin
+  die: for {
+  	last_gen = othread.sema_wait(&pool.sema, last_gen)
+
+  	pool_len := intrinsics.atomic_load_explicit(&pool.len, .Acquire)
+
+  	commands_left := pool_len - cursor
+
+  	for _ in 0 ..< commands_left {
+          // ...
+  	}
+  }
+#+END_SRC
+
+~sema_wait~ will return immediatly, if more commands were added, while the thread was busy, then the threads catch up updates on this shared counter.
+
+#+BEGIN_SRC odin
+for _ in 0 ..< commands_left {
+	idx := othread.get_queue(pool, cursor)
+	cursor += 1
+	for {
+		i := intrinsics.atomic_sub_explicit(&pool.beacon[idx], 1, .Acq_Rel) - 1
+		if i < 0 do break
+
+		command := cast(^Command)pool.queue[idx]
+		if command == nil do break die
+
+		context.user_ptr = command
+		context.user_index = int(i)
+
+		command.procedure(command.data)
+
+		last_out := intrinsics.atomic_sub_explicit(command.done, 1, .Acq_Rel) - 1 == 0
+		if last_out {
+			sync.futex_signal(cast(^sync.Futex)command.done)
+			break
+		}
+	}
+}
+#+END_SRC
+
+In this pool all threads *can* run the same command. I made "can" bold twice on purpose. All threads will attempt to execute all commands from the queue, but only when another thread is taking too long to finish it. In the case where a thread can finish a command so fast, it's capable of starting another command "chunk", until everything is done and declare the command done, before any other thread reachs it. The remaining threads are free to skip it. This is achieved by the ~pool.beacon~ which is updated on the same index as ~pool.queue~. Another peculiarity here, is that everything is a command, except for the following operations: stop and wait.
+
+"stop" is actually a command (~othread.stop~), but it's specially handled in the runner loop, like a "sentinel". After they break the loop, threads wait on a barrier, so the shared memory used by other threads still working don't become dangling pointers.
+
+All commands can perform "wait", by ~futex_wait~ on ~command.done~. The ~command.done~ shared counter is a pointer created by ~add_command~. It is the way it is, to implement ~chain_command~. This procedure will steal the ~command.done~ from another command and increment it's counter. So the main thread (or another pool) can do this:
+
+#+BEGIN_SRC odin
+cmd := ethread.add_command(pool, foo)
+ethread.chain_command(pool, cmd, bar)
+ethread.chain_command(pool, cmd, baz)
+ethread.wait_command(cmd) // waits on foo, bar, baz
+#+END_SRC
+
+With this technique, related commands, including procedures that do recursion with ~add_command~ can have a stable counter, which guarantees the ~wait_command~ will wait on everything to be done. This is like making a "batch" of commands, but they start executing right away, and can grow at any time, rather than being predefined.
+
+#+BEGIN_SRC odin
+  cmd := ethread.add_command(pool1, foo, pool2)
+  ethread.wait_command(cmd) // waits on foo and all bar
+
+  foo :: proc(args: []rawptr) {
+  	pool2 := cast(^othread.Pool)args[0]
+  	ethread.chain_command(
+		pool2,                                   // another pool will run this
+		cast(^ethread.Command)context.user_ptr,  // current command
+	  	bar,                                     // procedure to run
+  	)
+  }
+
+  bar :: proc(args: []rawptr) { /* do stuff */ }
+#+END_SRC
+
+This also works, and the main thread only have to wait on "cmd". But note, that when creating a pool, you have to tell how many threads will be created. If you choose something like ~8~, it means the ~foo~ procedure will be executed exactly ~8~ times. The main thread will wait on ~1 + 8~ commands.
+
+This example was very simple, to don't be overwhelming. Another with recursion follows:
+
+#+BEGIN_SRC odin
+  cmd := ethread.add_command(pool1, files, pool2)
+  ethread.wait_command(cmd) // waits on all commands created in the recursion
+
   // A small wrapper to rc_thread, for type safety
   rc :: proc(
   	pool: ^othread.Pool,
   	files: []os.File_Info,
+  	pool2: ^othread.Pool,
+  	cmd: ^ethread.Command = nil,
   	allocator := context.temp_allocator,
-  ) {
+  ) -> ^ethread.Command {
   	context.allocator = allocator
   	files_ptr := new([]os.File_Info)
   	files_ptr^ = files
-  	ethread.add_command(pool, rc_thread, files_ptr, new(int))
+  	if cmd == nil {
+  		return ethread.add_command(pool, rc_thread, files_ptr, new(int), pool2)
+  	} else {
+  		return ethread.chain_command(pool, cmd, rc_thread, files_ptr, new(int), pool2)
+  	}
   }
 
   // Print all files in directory, recursively
   rc_thread :: proc(args: []rawptr) {
   	files := cast(^[]os.File_Info)args[0]
   	commands := cast(^int)args[1]
+  	pool := cast(^othread.Pool)args[2]
 
   	name, _ := thread.get_name()
 
@@ -68,10 +148,29 @@ A runnable example is at [[../../examples/]].
   			if err != nil {
   				continue
   			}
-  			rc(othread.get_context_pool(), fs)
+  			// This is unnecessary, and only to show that commands can be added
+  			// to different pools
+  			is_odd := (i % 2) > 0
+  			if is_odd {
+  				rc(pool, cast(^ethread.Command)context.user_ptr, fs, pool)
+  			} else {
+  				rc(othread.get_context_pool(), cast(^ethread.Command)context.user_ptr, fs, pool)
+  			}
   		} else {
   			fmt.println(name, f.fullpath)
   		}
   	}
   }
 #+END_SRC
+
+In ~rc_thread~ all commands are created as a "chain", and the main thread only unblocks once ~cmd.done~ is 0, independendly if ~pool1~ or ~pool2~ were assigned to execute it.
+
+Worth mentioning: the pool queue is created once, never shrinks neither grows. If it's contents don't fit, it wraps like a ring. However, in this example we do everything using the ~context.temp_allocator~. All threads that enter this procedure may eventually be using memory created by another thread. So we need to be able to reset this. Well it's as simple as:
+
+#+BEGIN_SRC odin
+  cmd := ethread.add_command(pool1, files, pool2)
+  ethread.wait_command(cmd) // make sure to wait
+  ethread.reset(pool1, pool2)
+#+END_SRC
+
+Reseting is also a command, under the hood, but all threads must be synchronized so they don't wipe memory being currently in use. Make sure to wait, specially in a recursion like this, because the reset command could arrive in the middle of the chain and nuke everything. This reset does rewind the pool queue, pool beacon, thread local cursors and ~free_all~ the temporary allocator from all threads, one pool at a time.
