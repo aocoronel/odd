@@ -45,11 +45,11 @@ thread :: proc() {
 		// Commands are executed as soon as they are submited
 		// All threads will attempt to run the command
 		// Fast threads will steal the command from another thread
-		_ = ethread.add_command(pool, bar, &sum)
+		cmd := ethread.add_command(pool, bar, &sum)
 
 		// Main thread waits on the "pool"
 		// This blocks
-		othread.wait(pool)
+		ethread.wait_command(cmd)
 
 		assert(intrinsics.atomic_load(&sum) == 28)
 	}
@@ -60,7 +60,7 @@ thread :: proc() {
 	{
 		// baz will print all the elements from the array once
 		arr := []string{"foo", "bar", "baz"}
-		ethread.add_command(pool, baz, &arr)
+		cmd1 := ethread.add_command(pool, baz, &arr)
 
 		// While the main thread added the "baz" command to the "pool"
 		// We also add the "foo" command to the "pool2", and this one
@@ -68,7 +68,7 @@ thread :: proc() {
 		// Commands will be executed in the order they were submited, so
 		// "foo" commands will only run after "baz", but it doesn't mean the main
 		// thread is waiting
-		ethread.add_command(pool2, foo, pool)
+		cmd2 := ethread.add_command(pool2, foo, pool)
 
 		// Now the main thread is waiting. Here we wait on the "pool2",
 		// then on "pool"
@@ -76,7 +76,8 @@ thread :: proc() {
 		// we can wait specifically in a command to finish with wait_command()
 		// The ordering is important, and only the user knows the right ordering
 		// The wrong order will deadlock.
-		othread.wait(pool2, pool)
+		ethread.wait_command(cmd1)
+		ethread.wait_command(cmd2)
 	}
 	end = time.now()
 	fmt.println("baz and foo() took:", time.diff(start, end))
@@ -100,13 +101,14 @@ thread :: proc() {
 			return
 		}
 
+		cmd: ^ethread.Command
 		if files, err := os.read_all_directory_by_path(dir, context.allocator); err != nil {
 			return
 		} else {
 			start = time.now()
-			rc(pool, files, pool2)
+			cmd = rc(pool, files, pool2)
 		}
-		othread.wait(pool2, pool)
+		ethread.wait_command(cmd)
 	}
 
 	// Wait all commands to finish, and join threads.
@@ -146,12 +148,17 @@ rc :: proc(
 	pool: ^othread.Pool,
 	files: []os.File_Info,
 	pool2: ^othread.Pool,
+	cmd: ^ethread.Command = nil,
 	allocator := context.temp_allocator,
-) {
+) -> ^ethread.Command {
 	context.allocator = allocator
 	files_ptr := new([]os.File_Info)
 	files_ptr^ = files
-	ethread.add_command(pool, rc_thread, files_ptr, new(int), pool2)
+	if cmd == nil {
+		return ethread.add_command(pool, rc_thread, files_ptr, new(int), pool2)
+	} else {
+		return ethread.chain_command(pool, cmd, rc_thread, files_ptr, new(int), pool2)
+	}
 }
 
 // Print all files in directory, recursively
@@ -173,12 +180,12 @@ rc_thread :: proc(args: []rawptr) {
 			// to different pools
 			is_odd := (i % 2) > 0
 			if is_odd {
-				rc(pool, fs, pool)
+				rc(pool, fs, pool, cast(^ethread.Command)context.user_ptr)
 			} else {
-				rc(othread.get_context_pool(), fs, pool)
+				rc(othread.get_context_pool(), fs, pool, cast(^ethread.Command)context.user_ptr)
 			}
 		} else {
-			// fmt.println(name, f.fullpath)
+			fmt.println(name, f.fullpath)
 		}
 	}
 }
