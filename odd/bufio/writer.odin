@@ -19,7 +19,7 @@ Writer :: struct {
 #assert(size_of(Writer) == 40)
 
 /*
-Initializes using a user provided buffer
+Initializes using a user provided buffer.
 
 Doesn't require deinitialization.
 */
@@ -37,7 +37,7 @@ writer_init :: proc(
 }
 
 /*
-Reset staged memory and writer to reuse the same Writer buffer
+Reset staged memory and writer to reuse the same Writer buffer.
 */
 writer_reset :: proc(b: ^Writer, w: io.Writer) {
 	b.writer = w
@@ -45,39 +45,38 @@ writer_reset :: proc(b: ^Writer, w: io.Writer) {
 }
 
 /*
-Returns the number of bytes in the backing buffer
+Returns the number of bytes in the backing buffer.
 */
 writer_size :: proc(b: Writer) -> i32 {return i32(len(b.buf))}
 
 /*
-Returns how many bytes are unused in the buffer
+Returns how many bytes are unused in the buffer.
 */
 writer_available :: proc(b: Writer) -> i32 {return i32(len(b.buf)) - b.staged}
 
 /*
-Returns the number of bytes that have been writted into the current buffer
+Returns the number of bytes that have been writted into the current buffer.
 */
 writer_buffered :: proc(b: Writer) -> i32 {return b.staged}
 
 /*
-Writes any buffered data into the underlying io.Writer
+Writes any buffered data into the underlying io.Writer.
 
 This is the only procedure which can actually perform syscalls to write, when
 buffering makes sense. Other procedures are going to write to the Writer's
 buffer.
 */
-writer_flush :: proc(b: ^Writer) -> (err: io.Error) {
+writer_flush :: proc(b: ^Writer) -> io.Error {
 	if b.staged == 0 do return nil // do nothing
-	n: i64
-	n, err = write_retry(b.writer, b.buf[:b.staged], b.max_consecutive_attempts)
+	n, err := write_retry(b.writer, b.buf[:b.staged], b.max_consecutive_attempts)
 	if n < i64(b.staged) {
 		copy(b.buf[:i64(b.staged) - n], b.buf[n:i64(b.staged)])
 		assert(n > 0); assert(n <= i64(max(i32)))
 		b.staged -= i32(n)
-		return
+		return err
 	}
 	b.staged = 0
-	return
+	return err
 }
 
 /*
@@ -103,7 +102,7 @@ writer_write :: proc(b: ^Writer, p: []byte) -> (written_bytes: i64, err: io.Erro
 }
 
 /*
-Writes a byte
+Writes a byte.
 */
 writer_write_byte :: proc(b: ^Writer, p: byte) -> (written_bytes: int, err: io.Error) {
 	// if the buffer can't store it all, flush
@@ -116,7 +115,7 @@ writer_write_byte :: proc(b: ^Writer, p: byte) -> (written_bytes: int, err: io.E
 }
 
 /*
-Writes a rune, and returns written bytes
+Writes a rune, and returns written bytes.
 */
 writer_write_rune :: proc(b: ^Writer, r: rune) -> (written_bytes: int, err: io.Error) {
 	needs_new_chunk := b.staged + utf8.UTF_MAX >= i32(len(b.buf))
@@ -139,7 +138,7 @@ writer_write_rune :: proc(b: ^Writer, r: rune) -> (written_bytes: int, err: io.E
 }
 
 /*
-Tries to write until max_consecutive_attempts
+Tries to write until max_consecutive_attempts.
 
 Make sure 'p' has len > 0, otherwise it will loop max_consecutive_attempts times.
 */
@@ -152,8 +151,10 @@ write_retry :: #force_inline proc(
 	err: io.Error,
 ) {
 	ASSERT_MSG ::
-		"Odin's bufio handles a case where a write can be negative. I don't think it ever happens. " +
-		"So I'm leaving this here to warn anyone who gets a negative write. Just in case."
+		"Odin's bufio handles a case where a write can be negative. " +
+		"I don't think it ever happens. " +
+		"So I'm leaving this here to warn anyone who gets a negative write. " +
+		"Just in case."
 
 	p := p
 	for len(p) > 0 {
@@ -174,7 +175,7 @@ write_retry :: #force_inline proc(
 }
 
 /*
-Writes a string into the buffer, and returns the number of bytes written
+Writes a string into the buffer, and returns the number of bytes written.
 */
 writer_write_string :: #force_inline proc(b: ^Writer, s: string) -> (i64, io.Error) {
 	return writer_write(b, transmute([]byte)s)
@@ -203,7 +204,7 @@ writer_read_from :: proc(b: ^Writer, r: io.Reader) -> (written_bytes: i64, err: 
 }
 
 /*
-Converts a Writer into an io.Stream
+Converts a Writer into an io.Stream.
 */
 writer_to_stream :: proc(b: ^Writer) -> (s: io.Stream) {
 	s.data = b
@@ -212,13 +213,15 @@ writer_to_stream :: proc(b: ^Writer) -> (s: io.Stream) {
 }
 
 /*
-Converts a Writer into an io.Stream
+Converts a Writer into an io.Stream.
 */
 writer_to_writer :: proc(b: ^Writer) -> (s: io.Writer) {
 	return writer_to_stream(b)
 }
 
-@(private)
+/*
+IO interface.
+*/
 writer_proc :: proc(
 	stream_data: rawptr,
 	mode: io.Stream_Mode,

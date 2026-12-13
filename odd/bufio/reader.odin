@@ -45,7 +45,7 @@ reader_init :: proc(
 }
 
 /*
-Reset positions and reader to reuse the same Reader buffer
+Reset positions and reader to reuse the same Reader buffer.
 */
 reader_reset :: proc(b: ^Reader, r: io.Reader) {
 	b.pos, b.staged = 0, 0
@@ -53,22 +53,22 @@ reader_reset :: proc(b: ^Reader, r: io.Reader) {
 }
 
 /*
-Returns the number of bytes in the backing buffer
+Returns the number of bytes in the backing buffer.
 */
 reader_size :: proc(b: Reader) -> int {return len(b.buf)}
 
 /*
-Returns the number of bytes that can be read from the current buffer
+Returns the number of bytes that can be read from the current buffer.
 */
 reader_available :: proc(b: Reader) -> i32 {return b.staged - b.pos}
 
 /*
-Returns the number of bytes that have been writted into the current buffer
+Returns the number of bytes that have been writted into the current buffer.
 */
 reader_buffered :: proc(b: Reader) -> i32 {return b.staged}
 
 /*
-Writes all requested bytes to p
+Writes all requested bytes to p.
 */
 reader_read :: proc(b: ^Reader, p: []byte) -> (written_bytes: i64, err: io.Error) {
 	n: i64
@@ -85,7 +85,7 @@ reader_read :: proc(b: ^Reader, p: []byte) -> (written_bytes: i64, err: io.Error
 				return written_bytes + m, err
 			}
 
-			err = reader_read_new_chunk(b)
+			err = _reader_read_new_chunk(b)
 			#partial switch err {
 			case .No_Progress, .EOF:
 				return written_bytes, .Unexpected_EOF
@@ -109,7 +109,7 @@ reader_read :: proc(b: ^Reader, p: []byte) -> (written_bytes: i64, err: io.Error
 }
 
 /*
-Skips the next 'n' bytes, and returns the number of bytes that were discarded
+Skips the next 'n' bytes, and returns the number of bytes that were discarded.
 */
 reader_discard :: proc(b: ^Reader, n: i64) -> (discarded: i64, err: io.Error) {
 	if n < 0 do return 0, .Negative_Count
@@ -120,7 +120,7 @@ reader_discard :: proc(b: ^Reader, n: i64) -> (discarded: i64, err: io.Error) {
 	for skipped_bytes < n {
 		if b.pos == b.staged {
 			b.pos, b.staged = 0, 0
-			err = reader_read_new_chunk(b)
+			err = _reader_read_new_chunk(b)
 			#partial switch err {
 			case .No_Progress, .EOF:
 				return skipped_bytes, .Unexpected_EOF
@@ -150,7 +150,7 @@ reader_peek :: proc(b: ^Reader, n: i32) -> (data: []byte, err: io.Error) {
 
 	if b.pos == b.staged {
 		b.pos, b.staged = 0, 0
-		err = reader_read_new_chunk(b)
+		err = _reader_read_new_chunk(b)
 		#partial switch err {
 		case .No_Progress, .EOF:
 			err = .Unexpected_EOF; return
@@ -166,12 +166,15 @@ reader_peek :: proc(b: ^Reader, n: i32) -> (data: []byte, err: io.Error) {
 }
 
 /*
-Peek and returns a single byte
+Peek and returns a single byte.
+
+Tip: when you peek a byte, followed by reader_read_byte, you may increment b.pos
+by one, and skip the call.
 */
 reader_peek_byte :: proc(b: ^Reader) -> (c: byte, err: io.Error) {
 	if b.pos == b.staged {
 		b.pos, b.staged = 0, 0
-		err = reader_read_new_chunk(b)
+		err = _reader_read_new_chunk(b)
 		#partial switch err {
 		case .No_Progress, .EOF:
 			err = .Unexpected_EOF; return
@@ -185,7 +188,7 @@ reader_peek_byte :: proc(b: ^Reader) -> (c: byte, err: io.Error) {
 }
 
 /*
-Reads and returns a single byte
+Reads and returns a single byte.
 */
 reader_read_byte :: proc(b: ^Reader) -> (c: byte, err: io.Error) {
 	c = #force_inline reader_peek_byte(b) or_return
@@ -194,7 +197,11 @@ reader_read_byte :: proc(b: ^Reader) -> (c: byte, err: io.Error) {
 }
 
 /*
-Peek a single UTF-8 encoded unicode character, and returns the rune and its size in bytes
+Peek a single UTF-8 encoded unicode character, and returns the rune and its size
+in bytes.
+
+Tip: when you peek a rune, followed by reader_read_rune, you may increment b.pos
+by the rune size, and skip the call.
 
 Invalid rune:
 
@@ -203,7 +210,7 @@ Invalid rune:
 reader_peek_rune :: proc(b: ^Reader) -> (r: rune, size: u8, err: io.Error) {
 	if b.pos == b.staged {
 		b.pos, b.staged = 0, 0
-		err = reader_read_new_chunk(b)
+		err = _reader_read_new_chunk(b)
 		#partial switch err {
 		case .No_Progress, .EOF:
 			err = .Unexpected_EOF; return
@@ -216,7 +223,7 @@ reader_peek_rune :: proc(b: ^Reader) -> (r: rune, size: u8, err: io.Error) {
 	needs_new_chunk := b.pos + utf8.UTF_MAX > b.staged && !utf8.full_rune(b.buf[b.pos:b.staged])
 
 	if needs_new_chunk {
-		err = reader_read_new_chunk(b)
+		err = _reader_read_new_chunk(b)
 		#partial switch err {
 		case .No_Progress, .EOF:
 			err = .Unexpected_EOF; return
@@ -236,11 +243,13 @@ reader_peek_rune :: proc(b: ^Reader) -> (r: rune, size: u8, err: io.Error) {
 }
 
 /*
-Reads a single UTF-8 encoded unicode character, and returns the rune and its size in bytes
+Reads a single UTF-8 encoded unicode character, and returns the rune and its
+size in bytes.
 
 Invalid rune:
 
-- Consumes one byte and returns utf8.RUNE_ERROR (U+FFFD) in 'r', with a size of 1
+- Consumes one byte and returns utf8.RUNE_ERROR (U+FFFD) in 'r', with a size of
+  1
 */
 reader_read_rune :: proc(b: ^Reader) -> (r: rune, size: u8, err: io.Error) {
 	r, size = #force_inline reader_peek_rune(b) or_return
@@ -249,9 +258,10 @@ reader_read_rune :: proc(b: ^Reader) -> (r: rune, size: u8, err: io.Error) {
 }
 
 /*
-Tries to read until max_consecutive_attempts
+Writes data from the Reader stream until the buffer is full, or till
+max_consecutive_attempts, or until EOF.
 */
-reader_read_new_chunk :: proc(b: ^Reader) -> io.Error {
+_reader_read_new_chunk :: proc(b: ^Reader) -> io.Error {
 	// If the cursor wasn't zeroed, we shift the buffer to the beginning,
 	// so we can append more at the end
 	if b.pos > 0 {
@@ -271,7 +281,7 @@ reader_read_new_chunk :: proc(b: ^Reader) -> io.Error {
 }
 
 /*
-Tries to read until max_consecutive_attempts
+Tries to read until max_consecutive_attempts.
 */
 read_retry :: #force_inline proc(
 	r: io.Reader,
@@ -282,8 +292,10 @@ read_retry :: #force_inline proc(
 	err: io.Error,
 ) {
 	ASSERT_MSG ::
-		"Odin's bufio handles a case where a read can be negative. I don't think it ever happens. " +
-		"So I'm leaving this here to warn anyone who gets a negative read. Just in case."
+		"Odin's bufio handles a case where a read can be negative. " +
+		"I don't think it ever happens. " +
+		"So I'm leaving this here to warn anyone who gets a negative read. " +
+		"Just in case."
 
 	p := p
 	for len(p) > 0 {
@@ -314,7 +326,7 @@ reader_write_to :: proc(b: ^Reader, w: io.Writer) -> (written_bytes: i64, err: i
 		if b.pos == b.staged {
 			b.pos, b.staged = 0, 0
 
-			err = reader_read_new_chunk(b)
+			err = _reader_read_new_chunk(b)
 			#partial switch err {
 			case .EOF:
 				return written_bytes, nil
@@ -331,7 +343,7 @@ reader_write_to :: proc(b: ^Reader, w: io.Writer) -> (written_bytes: i64, err: i
 }
 
 /*
-Converts a Reader into an io.Stream
+Converts a Reader into an io.Stream.
 */
 reader_to_stream :: proc(b: ^Reader) -> (s: io.Stream) {
 	s.data = b
@@ -340,13 +352,15 @@ reader_to_stream :: proc(b: ^Reader) -> (s: io.Stream) {
 }
 
 /*
-Converts a Reader into an io.Reader
+Converts a Reader into an io.Reader.
 */
 reader_to_reader :: proc(b: ^Reader) -> (s: io.Reader) {
 	return reader_to_stream(b)
 }
 
-@(private)
+/*
+IO interface.
+*/
 reader_proc :: proc(
 	stream_data: rawptr,
 	mode: io.Stream_Mode,
