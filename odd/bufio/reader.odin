@@ -6,20 +6,28 @@ import "core:io"
 import "core:unicode/utf8"
 
 /*
-Buffered wrapper for an io.Reader
+Buffered wrapper for an io.Reader.
+
+"pos" determinates how many bytes from the buffer have already been read. It
+works like a cursor.
+
+"staged" determinates how many bytes were written to the buffer.
+
+"pos" and "staged" are i32, for a reasonable reason to limit you from reserving
+buffers larger than 2 GBs. Obviously, the API should let you write more than
+this, but not to hold this much in memory at once.
 */
 Reader :: struct {
-	buf:                         []byte,
-	reader:                      io.Reader,
-	pos, staged:                 int,
-	max_consecutive_empty_reads: int,
+	buf:                      []byte, // 16
+	reader:                   io.Reader, // 16
+	pos:                      i32, // 4
+	staged:                   i32, // 4
+	max_consecutive_attempts: u8, // 1
 }
-
-MIN_BUF_SIZE :: 1 << 4 // 16 bytes
-DEFAULT_MAX_CONSECUTIVE_ATTEMPTS :: 128
+#assert(size_of(Reader) == 48)
 
 /*
-Initializes using a user provided buffer
+Initializes using a user provided buffer.
 
 Doesn't require deinitialization.
 */
@@ -27,12 +35,13 @@ reader_init :: proc(
 	b: ^Reader,
 	reader: io.Reader,
 	buf: []byte,
-	max_consecutive_empty_reads := DEFAULT_MAX_CONSECUTIVE_ATTEMPTS,
+	max_consecutive_empty_reads: u8 = DEFAULT_MAX_CONSECUTIVE_ATTEMPTS,
 ) {
 	assert(len(buf) >= MIN_BUF_SIZE)
+	assert(len(buf) <= int(MAX_BUF_SIZE))
 	#force_inline reader_reset(b, reader)
-	b.max_consecutive_empty_reads = max_consecutive_empty_reads
 	b.buf = buf
+	b.max_consecutive_attempts = max_consecutive_empty_reads
 }
 
 /*
@@ -46,33 +55,33 @@ reader_reset :: proc(b: ^Reader, r: io.Reader) {
 /*
 Returns the number of bytes in the backing buffer
 */
-reader_size :: proc(b: ^Reader) -> int {return len(b.buf)}
+reader_size :: proc(b: Reader) -> int {return len(b.buf)}
 
 /*
 Returns the number of bytes that can be read from the current buffer
 */
-reader_available :: proc(b: ^Reader) -> int {return b.staged - b.pos}
+reader_available :: proc(b: Reader) -> i32 {return b.staged - b.pos}
 
 /*
 Returns the number of bytes that have been writted into the current buffer
 */
-reader_buffered :: proc(b: ^Reader) -> int {return b.staged}
+reader_buffered :: proc(b: Reader) -> i32 {return b.staged}
 
 /*
 Writes all requested bytes to p
 */
-reader_read :: proc(b: ^Reader, p: []byte) -> (written_bytes: int, err: io.Error) {
-	n: int
-	if n = len(p); n == 0 do return // nothing to do
+reader_read :: proc(b: ^Reader, p: []byte) -> (written_bytes: i64, err: io.Error) {
+	n: i64
+	if n = i64(len(p)); n == 0 do return // nothing to do
 
 	for written_bytes < n {
 		if b.pos == b.staged {
 			b.pos, b.staged = 0, 0
 
 			// NOTE(aoc): if buffer is tinier, perform an unbuffered read
-			if n - written_bytes >= len(b.buf) {
-				m: int
-				m, err = read_retry(b.reader, p[written_bytes:], b.max_consecutive_empty_reads)
+			if n - written_bytes >= i64(len(b.buf)) {
+				m: i64
+				m, err = read_retry(b.reader, p[written_bytes:], b.max_consecutive_attempts)
 				return written_bytes + m, err
 			}
 
@@ -87,11 +96,13 @@ reader_read :: proc(b: ^Reader, p: []byte) -> (written_bytes: int, err: io.Error
 		}
 
 		leftover := b.staged - b.pos
-		to_copy := min(n - written_bytes, leftover)
 
-		written_bytes += copy(p[written_bytes:], b.buf[b.pos:b.pos + to_copy])
+		to_copy := min(n - written_bytes, i64(leftover))
+		assert(to_copy <= i64(max(i32)))
 
-		b.pos += to_copy
+		written_bytes += i64(copy(p[written_bytes:], b.buf[b.pos:b.pos + i32(to_copy)]))
+
+		b.pos += i32(to_copy)
 	}
 
 	return
@@ -100,11 +111,11 @@ reader_read :: proc(b: ^Reader, p: []byte) -> (written_bytes: int, err: io.Error
 /*
 Skips the next 'n' bytes, and returns the number of bytes that were discarded
 */
-reader_discard :: proc(b: ^Reader, n: int) -> (discarded: int, err: io.Error) {
+reader_discard :: proc(b: ^Reader, n: i64) -> (discarded: i64, err: io.Error) {
 	if n < 0 do return 0, .Negative_Count
 	if n == 0 do return // nothing to do
 
-	skipped_bytes: int
+	skipped_bytes: i64
 
 	for skipped_bytes < n {
 		if b.pos == b.staged {
@@ -119,9 +130,10 @@ reader_discard :: proc(b: ^Reader, n: int) -> (discarded: int, err: io.Error) {
 			}
 		}
 		leftover := b.staged - b.pos
-		to_copy := min(n - skipped_bytes, leftover)
+		to_copy := i64(min(n - skipped_bytes, i64(leftover)))
+		assert(to_copy <= i64(max(i32)))
 		skipped_bytes += to_copy
-		b.pos += to_copy
+		b.pos += i32(to_copy)
 	}
 
 	return
@@ -132,7 +144,7 @@ Returns the next 'n' bytes without advancing the reader.
 
 Subsequent reader calls invalidate the returned buffer.
 */
-reader_peek :: proc(b: ^Reader, n: int) -> (data: []byte, err: io.Error) {
+reader_peek :: proc(b: ^Reader, n: i32) -> (data: []byte, err: io.Error) {
 	if n < 0 do return nil, .Negative_Count
 	if n == 0 do return // nothing to do
 
@@ -188,7 +200,7 @@ Invalid rune:
 
 - Returns utf8.RUNE_ERROR (U+FFFD) in 'r', with a size of 1
 */
-reader_peek_rune :: proc(b: ^Reader) -> (r: rune, size: int, err: io.Error) {
+reader_peek_rune :: proc(b: ^Reader) -> (r: rune, size: u8, err: io.Error) {
 	if b.pos == b.staged {
 		b.pos, b.staged = 0, 0
 		err = reader_read_new_chunk(b)
@@ -214,12 +226,13 @@ reader_peek_rune :: proc(b: ^Reader) -> (r: rune, size: int, err: io.Error) {
 		}
 	}
 
-	r, size = rune(b.buf[b.pos]), 1
+	size_int: int
+	r, size_int = rune(b.buf[b.pos]), 1
 	if r >= utf8.RUNE_SELF {
-		r, size = utf8.decode_rune(b.buf[b.pos:b.staged])
+		r, size_int = utf8.decode_rune(b.buf[b.pos:b.staged])
 	}
 
-	return
+	return r, u8(size), nil
 }
 
 /*
@@ -229,14 +242,14 @@ Invalid rune:
 
 - Consumes one byte and returns utf8.RUNE_ERROR (U+FFFD) in 'r', with a size of 1
 */
-reader_read_rune :: proc(b: ^Reader) -> (r: rune, size: int, err: io.Error) {
+reader_read_rune :: proc(b: ^Reader) -> (r: rune, size: u8, err: io.Error) {
 	r, size = #force_inline reader_peek_rune(b) or_return
-	b.pos += size
+	b.pos += i32(size)
 	return
 }
 
 /*
-Tries to read until max_consecutive_empty_reads
+Tries to read until max_consecutive_attempts
 */
 reader_read_new_chunk :: proc(b: ^Reader) -> io.Error {
 	// If the cursor wasn't zeroed, we shift the buffer to the beginning,
@@ -248,24 +261,24 @@ reader_read_new_chunk :: proc(b: ^Reader) -> io.Error {
 	}
 
 	// Nothing to do
-	if b.staged >= len(b.buf) {
+	if b.staged >= i32(len(b.buf)) {
 		return .Buffer_Full
 	}
 
-	m, err := read_retry(b.reader, b.buf[b.staged:], b.max_consecutive_empty_reads)
-	b.staged += m
+	m, err := read_retry(b.reader, b.buf[b.staged:], b.max_consecutive_attempts)
+	b.staged += i32(m)
 	return err
 }
 
 /*
-Tries to read until max_consecutive_empty_reads
+Tries to read until max_consecutive_attempts
 */
 read_retry :: #force_inline proc(
 	r: io.Reader,
 	p: []byte,
-	max_consecutive_empty_reads: int,
+	max_consecutive_attempts: u8,
 ) -> (
-	written_bytes: int,
+	written_bytes: i64,
 	err: io.Error,
 ) {
 	ASSERT_MSG ::
@@ -276,7 +289,7 @@ read_retry :: #force_inline proc(
 	for len(p) > 0 {
 		n: int
 		out: {
-			for i := max_consecutive_empty_reads; i > 0; i -= 1 {
+			for i := max_consecutive_attempts; i > 0; i -= 1 {
 				n, err = io.read(r, p)
 				assert(n >= 0, ASSERT_MSG)
 				// Ignore EOF with data
@@ -285,7 +298,7 @@ read_retry :: #force_inline proc(
 			}
 			return written_bytes, .No_Progress
 		}
-		written_bytes += n
+		written_bytes += i64(n)
 		p = p[n:]
 	}
 	return written_bytes, nil
@@ -347,7 +360,7 @@ reader_proc :: proc(
 	b := (^Reader)(stream_data)
 	#partial switch mode {
 	case .Read:
-		return io._i64_err(reader_read(b, p))
+		return reader_read(b, p)
 	case .Query:
 		return io.query_utility({.Read, .Query})
 	}

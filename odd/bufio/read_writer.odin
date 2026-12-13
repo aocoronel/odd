@@ -31,18 +31,15 @@ _read_writer_procedure := proc(
 	err: io.Error,
 ) {
 	rw := (^Read_Writer)(stream_data)
-	n_int: int
 	#partial switch mode {
 	case .Flush:
 		err = writer_flush(rw.w)
 		return
 	case .Read:
-		n_int, err = reader_read(rw.r, p)
-		n = i64(n_int)
+		n, err = reader_read(rw.r, p)
 		return
 	case .Write:
-		n_int, err = writer_write(rw.w, p)
-		n = i64(n_int)
+		n, err = writer_write(rw.w, p)
 		return
 	case .Query:
 		return io.query_utility({.Flush, .Read, .Write, .Query})

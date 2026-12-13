@@ -4,13 +4,19 @@ import "base:runtime"
 import "core:io"
 import "core:unicode/utf8"
 
-// Buffered wrapper for an io.Writer
+/*
+Buffered wrapper for an io.Writer
+
+"staged" determinates how many bytes were written to the buffer. Flushing will
+set it back to 0. It follows the same rationale as the Reader structure.
+*/
 Writer :: struct {
-	buf:                          []byte,
-	writer:                       io.Writer,
-	staged:                       int,
-	max_consecutive_empty_writes: int,
+	buf:                      []byte, // 16
+	writer:                   io.Writer, // 16
+	staged:                   i32, // 4
+	max_consecutive_attempts: u8, // 1
 }
+#assert(size_of(Writer) == 40)
 
 /*
 Initializes using a user provided buffer
@@ -21,12 +27,13 @@ writer_init :: proc(
 	b: ^Writer,
 	wr: io.Writer,
 	buf: []byte,
-	max_consecutive_empty_writes := DEFAULT_MAX_CONSECUTIVE_ATTEMPTS,
+	max_consecutive_empty_writes: u8 = DEFAULT_MAX_CONSECUTIVE_ATTEMPTS,
 ) {
 	assert(len(buf) >= MIN_BUF_SIZE)
+	assert(len(buf) <= int(MAX_BUF_SIZE))
 	#force_inline writer_reset(b, wr)
 	b.buf = buf
-	b.max_consecutive_empty_writes = max_consecutive_empty_writes
+	b.max_consecutive_attempts = max_consecutive_empty_writes
 }
 
 /*
@@ -40,19 +47,17 @@ writer_reset :: proc(b: ^Writer, w: io.Writer) {
 /*
 Returns the number of bytes in the backing buffer
 */
-writer_size :: proc(b: ^Writer) -> int {
-	return len(b.buf)
-}
+writer_size :: proc(b: Writer) -> i32 {return i32(len(b.buf))}
 
 /*
 Returns how many bytes are unused in the buffer
 */
-writer_available :: proc(b: ^Writer) -> int {return len(b.buf) - b.staged}
+writer_available :: proc(b: Writer) -> i32 {return i32(len(b.buf)) - b.staged}
 
 /*
 Returns the number of bytes that have been writted into the current buffer
 */
-writer_buffered :: proc(b: ^Writer) -> int {return b.staged}
+writer_buffered :: proc(b: Writer) -> i32 {return b.staged}
 
 /*
 Writes any buffered data into the underlying io.Writer
@@ -63,35 +68,37 @@ buffer.
 */
 writer_flush :: proc(b: ^Writer) -> (err: io.Error) {
 	if b.staged == 0 do return nil // do nothing
-	n: int
-	n, err = write_retry(b.writer, b.buf[:b.staged], b.max_consecutive_empty_writes)
-	if n < b.staged {
-		copy(b.buf[:b.staged - n], b.buf[n:b.staged])
-		b.staged -= n
+	n: i64
+	n, err = write_retry(b.writer, b.buf[:b.staged], b.max_consecutive_attempts)
+	if n < i64(b.staged) {
+		copy(b.buf[:i64(b.staged) - n], b.buf[n:i64(b.staged)])
+		assert(n > 0); assert(n <= i64(max(i32)))
+		b.staged -= i32(n)
 		return
 	}
 	b.staged = 0
-	return nil
+	return
 }
 
 /*
 Writes the contents of p, and returns the number of bytes written.
 */
-writer_write :: proc(b: ^Writer, p: []byte) -> (written_bytes: int, err: io.Error) {
-	n: int
-	if n = len(p); n == 0 do return // nothing to do
+writer_write :: proc(b: ^Writer, p: []byte) -> (written_bytes: i64, err: io.Error) {
+	n: i64
+	if n = i64(len(p)); n == 0 do return // nothing to do
 
 	// if the buffer can't store it all, flush
-	if n + b.staged >= len(b.buf) {
+	if n + i64(b.staged) >= i64(len(b.buf)) {
 		writer_flush(b) or_return
 		// if p itself can't fit in the buffer, do unbuffered write
-		if n >= len(b.buf) {
-			return write_retry(b.writer, p, b.max_consecutive_empty_writes)
+		if n >= i64(len(b.buf)) {
+			return write_retry(b.writer, p, b.max_consecutive_attempts)
 		}
 	}
 
-	written_bytes = copy(b.buf[b.staged:], p)
-	b.staged += written_bytes
+	written_bytes = i64(copy(b.buf[b.staged:], p))
+	assert(written_bytes <= i64(max(i32)))
+	b.staged += i32(written_bytes)
 	return
 }
 
@@ -100,7 +107,7 @@ Writes a byte
 */
 writer_write_byte :: proc(b: ^Writer, p: byte) -> (written_bytes: int, err: io.Error) {
 	// if the buffer can't store it all, flush
-	if 1 + b.staged >= len(b.buf) {
+	if 1 + b.staged >= i32(len(b.buf)) {
 		writer_flush(b) or_return
 	}
 	b.buf[b.staged] = p
@@ -112,7 +119,7 @@ writer_write_byte :: proc(b: ^Writer, p: byte) -> (written_bytes: int, err: io.E
 Writes a rune, and returns written bytes
 */
 writer_write_rune :: proc(b: ^Writer, r: rune) -> (written_bytes: int, err: io.Error) {
-	needs_new_chunk := b.staged + utf8.UTF_MAX >= len(b.buf)
+	needs_new_chunk := b.staged + utf8.UTF_MAX >= i32(len(b.buf))
 
 	// if the buffer can't store it all, flush
 	if needs_new_chunk {
@@ -126,22 +133,22 @@ writer_write_rune :: proc(b: ^Writer, r: rune) -> (written_bytes: int, err: io.E
 	}
 
 	written_bytes = copy(b.buf[b.staged:], buf[:size])
-	b.staged += written_bytes
+	b.staged += i32(written_bytes)
 
 	return
 }
 
 /*
-Tries to write until max_consecutive_empty_writes
+Tries to write until max_consecutive_attempts
 
-Make sure 'p' has len > 0, otherwise it will loop max_consecutive_empty_writes times.
+Make sure 'p' has len > 0, otherwise it will loop max_consecutive_attempts times.
 */
 write_retry :: #force_inline proc(
 	w: io.Writer,
 	p: []byte,
-	max_consecutive_empty_writes: int,
+	max_consecutive_attempts: u8,
 ) -> (
-	written_bytes: int,
+	written_bytes: i64,
 	err: io.Error,
 ) {
 	ASSERT_MSG ::
@@ -152,7 +159,7 @@ write_retry :: #force_inline proc(
 	for len(p) > 0 {
 		n: int
 		out: {
-			for i := max_consecutive_empty_writes; i > 0; i -= 1 {
+			for i := max_consecutive_attempts; i > 0; i -= 1 {
 				n, err = io.write(w, p)
 				assert(n >= 0, ASSERT_MSG)
 				if n > 0 {break out}
@@ -160,7 +167,7 @@ write_retry :: #force_inline proc(
 			}
 			return written_bytes, .No_Progress
 		}
-		written_bytes += n
+		written_bytes += i64(n)
 		p = p[n:]
 	}
 	return written_bytes, nil
@@ -169,7 +176,7 @@ write_retry :: #force_inline proc(
 /*
 Writes a string into the buffer, and returns the number of bytes written
 */
-writer_write_string :: #force_inline proc(b: ^Writer, s: string) -> (int, io.Error) {
+writer_write_string :: #force_inline proc(b: ^Writer, s: string) -> (i64, io.Error) {
 	return writer_write(b, transmute([]byte)s)
 }
 
@@ -180,10 +187,10 @@ Works like reader_write_to.
 */
 writer_read_from :: proc(b: ^Writer, r: io.Reader) -> (written_bytes: i64, err: io.Error) {
 	for {
-		n: int
-		n, err = read_retry(r, b.buf[b.staged:], b.max_consecutive_empty_writes)
-		written_bytes += i64(n)
-		b.staged += n
+		n: i64
+		n, err = read_retry(r, b.buf[b.staged:], b.max_consecutive_attempts)
+		written_bytes += n
+		b.staged += i32(n)
 		writer_flush(b) or_return
 		#partial switch err {
 		case .EOF:
@@ -228,9 +235,7 @@ writer_proc :: proc(
 		err = writer_flush(b)
 		return
 	case .Write:
-		n_int: int
-		n_int, err = writer_write(b, p)
-		n = i64(n_int)
+		n, err = writer_write(b, p)
 		return
 	case .Query:
 		return io.query_utility({.Flush, .Write, .Query})
