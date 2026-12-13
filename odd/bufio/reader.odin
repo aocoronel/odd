@@ -271,9 +271,8 @@ _reader_read_new_chunk :: proc(b: ^Reader) -> io.Error {
 	}
 
 	// Nothing to do
-	if b.staged >= i32(len(b.buf)) {
-		return .Buffer_Full
-	}
+	if b.staged == i32(len(b.buf)) do return .Buffer_Full
+	assert(b.staged < MAX_BUF_SIZE)
 
 	m, err := read_retry(b.reader, b.buf[b.staged:], b.max_consecutive_attempts)
 	b.staged += i32(m)
