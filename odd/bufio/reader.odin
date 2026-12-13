@@ -291,19 +291,12 @@ read_retry :: #force_inline proc(
 	written_bytes: i64,
 	err: io.Error,
 ) {
-	ASSERT_MSG ::
-		"Odin's bufio handles a case where a read can be negative. " +
-		"I don't think it ever happens. " +
-		"So I'm leaving this here to warn anyone who gets a negative read. " +
-		"Just in case."
-
 	p := p
 	for len(p) > 0 {
 		n: int
 		out: {
 			for i := max_consecutive_attempts; i > 0; i -= 1 {
 				n, err = io.read(r, p)
-				assert(n >= 0, ASSERT_MSG)
 				// Ignore EOF with data
 				if n > 0 {break out}
 				if err == nil {continue} else {return}
