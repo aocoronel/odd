@@ -1,3 +1,3 @@
 * Tools
 
-This directory contains tooling to work in ~odd~, but can be used outside of it. The code in this directory doesn't depend on ~odd~.
+This directory contains tooling to work in ~odd~, but can be used outside of it.

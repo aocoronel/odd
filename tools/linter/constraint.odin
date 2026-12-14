@@ -2,7 +2,7 @@ package odd_linter
 
 import "core:fmt"
 import "core:odin/tokenizer"
-import "core:strings"
+import ostrings "shared:odd/strings"
 
 /*
 This hard limit doesn't enforce column 80. Only that comments cannot have more
@@ -18,7 +18,7 @@ comment_column_constraint :: proc(v: Visitor, token: tokenizer.Token) {
 	COLUMN_CONSTRAINT :: `%s(%d:%d) Constraint error: comment is more than %d columns`
 	text := token.text
 	lc: int = token.pos.line
-	for line in next_line(&text) {
+	for line in ostrings.next_line(&text) {
 		if len(line) > MAX_COMMENT_COLUMN {
 			fmt.eprintfln(
 				COLUMN_CONSTRAINT,
