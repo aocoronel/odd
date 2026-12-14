@@ -62,13 +62,13 @@ optional_allocator_error_constraint :: proc(v: ^Visitor, p: ^Proc_Lit) {
 }
 
 dynamic_constraint :: proc(v: ^Visitor, ident: ^Dynamic_Array_Type, base: ^Node) {
-	DYNAMIC_CONSTRAINT :: `%s(%d:%d) Constraint error: dynamic is not permited`
+	DYNAMIC_CONSTRAINT :: `%s(%d:%d) Constraint error: dynamic is not permitted`
 	fmt.eprintfln(DYNAMIC_CONSTRAINT, base.pos.file, base.pos.line, base.pos.column)
 	print_source_code_relative(v^, ident, base^)
 }
 
 architecture_type_constraint :: proc(v: ^Visitor, ident: ^Ident, base: ^Node) {
-	TYPE_CONSTRAINT :: `%s(%d:%d) Constraint error: architecture-specific types are not permited`
+	TYPE_CONSTRAINT :: `%s(%d:%d) Constraint error: architecture-specific types are not permitted`
 	type_name := ident.name
 	switch type_name {
 	case "":
