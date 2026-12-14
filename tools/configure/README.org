@@ -1,0 +1,25 @@
+* Configure system
+
+A configuration mini library for Odin. Dependencies are kept tidy.
+
+This is more like a build system tool, and this is quite polemic in Odin ecosystem. I understand Odin generally doesn't need a tool like this, but there are things that the compiler cannot do for you.
+
+** This is filling up the gaps to:
+
+- Replace scripting languages (Shell, PowerShell and Batchfiles), makefiles or alike.
+
+The problem with relying on these things is that they are not cross-platform, consequentially you have to write the same build script more than once... until you need to pass linker flags to MSVC linker and to GNU ld.
+
+- Having default flags to build the project.
+
+Odin is very nice to the point ~odin build .~ is enough, but what about the other flags? You can say the user just needs to ~odin build . -o:speed -microarch:native~ most of the time, and that's kind of true, if there isn't other collections and attributes in the codebase. Also, if the development cycle uses a decent collection of ~-vet-*~ flags, you likely want it to be well defined.
+
+- Running commands before the actual build.
+
+Odin has some cool facilities like ~#load~, but if ~#load~ depends on a generated file, it means you have to generate it before compiling, thus ~odin build .~ isn't enough, although the generation doesn't have to touch the source code at all. Of course, the architecture of a project dictates if this is really necessary.
+
+** Other features
+
+- ~go_build_urself~ inspired by [[https://github.com/tsoding/nob.h][nob]], to remake the configure program everytime it changes.
+- ~parse_flags~ is a 37 line flag parser, supporting help command, and string and boolean arguments.
+- ~start~ and ~wait~ wrappers to ~os.process_*~ procedures with command composition with ~sh~. This will always log the commands ran.
