@@ -144,8 +144,13 @@ parse_flags :: proc(opts: []struct {
 	return
 }
 
-BUILD_FILE :: "build"
+/*
+main :: proc() {
+  if !go_build_urself() { return }
+}
+*/
 go_build_urself :: proc() -> bool {
+	BUILD_FILE :: "configure"
 	source, bin: os.File_Info
 	err: os.Error
 	source, err = os.stat(BUILD_FILE + ".odin", context.temp_allocator)

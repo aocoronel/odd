@@ -23,3 +23,14 @@ Odin has some cool facilities like ~#load~, but if ~#load~ depends on a generate
 - ~go_build_urself~ inspired by [[https://github.com/tsoding/nob.h][nob]], to remake the configure program everytime it changes.
 - ~parse_flags~ is a 37 line flag parser, supporting help command, and string and boolean arguments.
 - ~start~ and ~wait~ wrappers to ~os.process_*~ procedures with command composition with ~sh~. This will always log the commands ran.
+
+** How to use this
+
+Copy it over to your project and modify it directly. If you use ~go_build_urself~ you can do the following:
+
+#+BEGIN_SRC
+odin build configure.odin -file -out:configure
+./configure
+#+end_SRC
+
+No need to rebuild manually.
