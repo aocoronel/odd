@@ -138,30 +138,3 @@ inspect :: proc(node: ^Node) {
 		fmt.println(reflect.union_variant_typeid(node.derived))
 	}
 }
-
-/*
-Improved upon odd/strings.next_line, and simpler than
-core/strings.split_lines_iterator.
-
-Example:
-  for line in next_line(str) {}
-*/
-next_line :: proc "contextless" (s: ^string) -> (line: string, ok: bool) {
-	newline := strings.index_byte(s^, '\n')
-
-	if newline == -1 {
-		if len(s) > 0 {
-			newline = len(s)
-			line = s[0:newline]
-			s^ = ""
-			return line, true
-		} else {
-			return
-		}
-	}
-
-	line = s[0:newline]
-	s^ = s[newline + 1:]
-
-	return line, true
-}

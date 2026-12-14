@@ -36,19 +36,30 @@ trim :: proc(s: []byte) -> []byte {
 	return s[start:end]
 }
 
-// Returns the line contents in "word", and next lines to "rest"
-// The slice returned to "word" is exclusive from the newline delimiter
-next_line :: proc(s: []byte) -> (word: []byte, rest: []byte) {
-	newline := strings.index_byte(string(s), '\n')
+/*
+Example:
+  for line in next_line(str) {}
+*/
+next_line :: proc "contextless" (s: ^string) -> (line: string, ok: bool) {
+	newline := strings.index_byte(s^, '\n')
+
 	if newline == -1 {
-		return
+		if len(s) > 0 {
+			newline = len(s)
+			line = s[0:newline]
+			s^ = ""
+			return line, true
+		} else {
+			return
+		}
 	}
 
-	word = s[0:newline]
-	rest = s[newline + 1:]
+	line = s[0:newline]
+	s^ = s[newline + 1:]
 
-	return
+	return line, true
 }
+
 
 next_word :: proc(s: []byte) -> (word: []byte, rest: []byte) {
 	start := skip_whitespace_forward(s)
@@ -210,19 +221,23 @@ parse_word_test :: proc(t: ^testing.T) {
 
 @(test)
 next_line_test :: proc(t: ^testing.T) {
-	data: strings.Builder
-	defer strings.builder_destroy(&data)
-	strings.write_string(&data, "hello, \"world \'e\'\" !\nhi\n")
+	sb: strings.Builder
+	defer strings.builder_destroy(&sb)
+	strings.write_string(&sb, "hello, \"world \'e\'\" !\nhi\n")
 
-	word, rest: []byte
-	rest = data.buf[:]
+	line: string
+	ok: bool
+	str := strings.to_string(sb)
 
-	word, rest = next_line(rest)
-	assert(strings.compare("hello, \"world \'e\'\" !", string(word)) == 0)
+	line, ok = next_line(&str)
+	assert(strings.compare("hello, \"world \'e\'\" !", line) == 0)
+	assert(ok)
 
-	word, rest = next_line(rest)
-	assert(strings.compare("hi", string(word)) == 0)
+	line, ok = next_line(&str)
+	assert(strings.compare("hi", line) == 0)
+	assert(ok)
 
-	word, rest = next_line(rest)
-	assert(rest == nil)
+	line, ok = next_line(&str)
+	assert(line == "")
+	assert(!ok)
 }
