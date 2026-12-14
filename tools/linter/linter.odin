@@ -8,6 +8,7 @@ import "core:odin/tokenizer"
 import "core:os"
 import "core:reflect"
 import "core:strings"
+import oast "shared:odd/odin/ast"
 
 Visitor :: struct {
 	visit:      proc(visitor: ^Visitor, node: ^Node) -> ^Node,
@@ -101,7 +102,7 @@ value_decl :: proc(v: ^Visitor, vdecl: ^Value_Decl) {
 			visitor.procedure.type = p
 			visitor.procedure.ident = vdecl.names[i].derived_expr.(^ast.Ident)
 
-			lines := proc_lines_of_code(visitor, p)
+			lines := oast.proc_lines_of_code(v.file.src, p)
 			visitor.procedure.lines += lines
 			// Nested procedures are ignored in procedure line count
 			v.procedure.lines -= (p.end.line - p.pos.line) + 1

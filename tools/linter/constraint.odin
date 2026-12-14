@@ -2,6 +2,7 @@ package odd_linter
 
 import "core:fmt"
 import "core:odin/tokenizer"
+import oast "shared:odd/odin/ast"
 import ostrings "shared:odd/strings"
 
 /*
@@ -41,7 +42,7 @@ procedure_line_constraint :: proc(v: ^Visitor, p: ^Proc_Lit) {
 	LINE_CONSTRAINT :: `%s(%d:%d) Constraint error: procedure is more than %d lines`
 	if v.procedure.lines > MAX_PROC_BODY_LINES {
 		fmt.eprintfln(LINE_CONSTRAINT, p.pos.file, p.pos.line, p.pos.column, MAX_PROC_BODY_LINES)
-		print_source_code_line(v^, v.procedure.decl.pos.offset)
+		oast.print_source_code(v.file.src, v.procedure.decl.pos.offset)
 	}
 }
 
@@ -49,7 +50,7 @@ optional_ok_constraint :: proc(v: ^Visitor, p: ^Proc_Lit) {
 	OPTIONAL_OK_CONSTRAINT :: `%s(%d:%d) Constraint error: procedure must not induce the user to ignore error boolean`
 	if .Optional_Ok in p.tags {
 		fmt.eprintfln(OPTIONAL_OK_CONSTRAINT, p.pos.file, p.pos.line, p.pos.column)
-		print_source_code_line(v^, v.procedure.decl.pos.offset)
+		oast.print_source_code(v.file.src, v.procedure.decl.pos.offset)
 	}
 }
 
@@ -57,14 +58,14 @@ optional_allocator_error_constraint :: proc(v: ^Visitor, p: ^Proc_Lit) {
 	OPTIONAL_ALLOCATOR_CONSTRAINT :: `%s(%d:%d) Constraint error: procedure must not induce the user to ignore allocator failure`
 	if .Optional_Allocator_Error in p.tags {
 		fmt.eprintfln(OPTIONAL_ALLOCATOR_CONSTRAINT, p.pos.file, p.pos.line, p.pos.column)
-		print_source_code_line(v^, v.procedure.decl.pos.offset)
+		oast.print_source_code(v.file.src, v.procedure.decl.pos.offset)
 	}
 }
 
 dynamic_constraint :: proc(v: ^Visitor, ident: ^Dynamic_Array_Type, base: ^Node) {
 	DYNAMIC_CONSTRAINT :: `%s(%d:%d) Constraint error: dynamic is not permitted`
 	fmt.eprintfln(DYNAMIC_CONSTRAINT, base.pos.file, base.pos.line, base.pos.column)
-	print_source_code_relative(v^, ident, base^)
+	oast.print_source_code(v.file.src, ident, base^)
 }
 
 architecture_type_constraint :: proc(v: ^Visitor, ident: ^Ident, base: ^Node) {
@@ -74,7 +75,7 @@ architecture_type_constraint :: proc(v: ^Visitor, ident: ^Ident, base: ^Node) {
 	case "":
 	case "int", "uint":
 		fmt.eprintfln(TYPE_CONSTRAINT, base.pos.file, base.pos.line, base.pos.column)
-		print_source_code_relative(v^, ident, base^)
+		oast.print_source_code(v.file.src, ident, base^)
 	}
 }
 
@@ -89,6 +90,6 @@ recursion_constraint :: proc(v: Visitor, ce: ^Call_Expr) {
 	name := ce.expr.derived.(^Ident).name
 	if name == v.procedure.ident.name {
 		fmt.eprintfln(RECURSION_CONSTRAINT, ce.pos.file, ce.pos.line, ce.pos.column)
-		print_source_code_relative(v, ce^, base)
+		oast.print_source_code(v.file.src, ce^, base)
 	}
 }
