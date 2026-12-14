@@ -1,0 +1,16 @@
+* Linter
+
+** Constraints
+
+All constraints are stored in [[./constraint.odin]].
+
+This linter can vet:
+
+- Architecture-specific types (int, uint).
+- Basic recursion.
+- Comment max columns.
+- More than N procedure lines of code.
+- ~#optional_allocator_error~ and ~#optional_ok~.
+- ~dynamic~ arrays.
+
+This list isn't going to exaustively grow, and will only include vetting for features and uses that can make a system likely more unreliable. This list has been inspired by [[https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md][TIGER_STYLE]].

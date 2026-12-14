@@ -1,0 +1,121 @@
+package odd_linter
+
+import "core:flags"
+import "core:fmt"
+import "core:log"
+import "core:odin/ast"
+import "core:odin/tokenizer"
+import "core:os"
+import "core:reflect"
+import "core:strings"
+
+Visitor :: struct {
+	visit:      proc(visitor: ^Visitor, node: ^Node) -> ^Node,
+	using info: Info,
+}
+
+/*
+Cascade storage.
+
+Every AST traversal will update these fields so they refer to the parent of the
+next node. This way we can write smart procedures that only work in a part of
+the AST, but in all references.
+*/
+Info :: struct {
+	pkg:       ^ast.File,
+	file:      ^ast.File,
+	decl:      ^Value_Decl,
+	procedure: struct {
+		ident: ^Ident,
+		type:  ^Proc_Lit,
+		decl:  ^Value_Decl,
+		lines: int,
+	},
+}
+
+process_node :: proc(v: ^Visitor, node: ^Node) -> ^Node {
+	if node == nil do return nil
+	// _inspect(node)
+	// if true do return node
+
+	#partial switch nd in node.derived {
+	case ^Value_Decl:
+		value_decl(v, nd)
+		return nil
+	case ^Comment_Group:
+		comment_group(v, nd)
+	case ^Proc_Lit:
+		unreachable() // handled in Value_Decl
+	case ^ast.Field:
+		type_expr(v, nd.type, nd)
+	}
+
+	return node
+}
+
+comment_group :: proc(v: ^Visitor, cg: ^Comment_Group) {
+	// only comments associated to value declaration
+	v.procedure.lines -= cg.end.line - cg.pos.line
+	for list in cg.list {
+		comment_column_constraint(v^, list)
+	}
+}
+
+proc_lit :: proc(v: ^Visitor, p: ^Proc_Lit) {
+	optional_ok_constraint(v, p)
+	optional_allocator_error_constraint(v, p)
+	procedure_line_constraint(v, p)
+}
+
+type_expr :: proc(v: ^Visitor, type_expr: ^Expr, base: ^Node) {
+	#partial switch type in type_expr.derived {
+	case ^Ident:
+		architecture_type_constraint(v, type, base)
+	case ^Dynamic_Array_Type:
+		dynamic_constraint(v, type, base)
+	}
+}
+
+/*
+TBD: suggest to reduce variable scope. Lifetime markers helps with reusing stack
+memory.
+*/
+value_decl :: proc(v: ^Visitor, vdecl: ^Value_Decl) {
+	v.decl = vdecl
+	if vdecl.docs != nil {
+		walk(v, vdecl.docs)
+	}
+	walk_attribute_list(v, vdecl.attributes[:])
+	for name in vdecl.names {
+		walk(v, name)
+	}
+	if vdecl.type != nil {
+		type_expr(v, vdecl.type, vdecl)
+	}
+	for value, i in vdecl.values {
+		p, ok := value.derived.(^ast.Proc_Lit)
+		if ok && p.body != nil {
+			visitor := v^
+			visitor.procedure.decl = vdecl
+			visitor.procedure.lines = 0
+			visitor.procedure.type = p
+			visitor.procedure.ident = vdecl.names[i].derived_expr.(^ast.Ident)
+
+			lines := proc_lines_of_code(visitor, p)
+			visitor.procedure.lines += lines
+			// Nested procedures are ignored in procedure line count
+			v.procedure.lines -= (p.end.line - p.pos.line) + 1
+
+			walk(&visitor, p.type)
+			walk(&visitor, p.body)
+			walk_expr_list(&visitor, p.where_clauses)
+
+			proc_lit(&visitor, p)
+			continue
+		}
+		walk(v, value)
+	}
+	if vdecl.comment != nil {
+		walk(v, vdecl.comment)
+	}
+}

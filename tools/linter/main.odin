@@ -1,0 +1,51 @@
+package odd_linter
+
+import "core:flags"
+import "core:fmt"
+import "core:log"
+import "core:odin/ast"
+import parse "core:odin/parser"
+import "core:os"
+
+main :: proc() {
+	log.Level_Headers = {
+		0 ..< 10 = "debug: ",
+		10 ..< 20 = "info: ",
+		20 ..< 30 = "warn: ",
+		30 ..< 40 = "error: ",
+		40 ..< 50 = "fatal: ",
+	}
+
+	context.logger = log.create_console_logger(
+		opt = {.Level, .Terminal_Color, .Short_File_Path, .Line},
+	)
+	defer log.destroy_console_logger(context.logger)
+
+	Option :: struct {
+		pkg: string `args:"pos=0,required" usage:"Package to inspect"`,
+	}
+
+	opt: Option
+	flags.parse_or_exit(&opt, os.args)
+
+	if !os.is_dir(opt.pkg) {
+		fmt.eprintln("provided path must be a directory")
+		return
+	}
+
+	pkg, ok := parse.parse_package_from_path(opt.pkg)
+	if !ok {
+		fmt.println("failed to parse package")
+		return
+	}
+
+	for filename, &file in pkg.files {
+		for decl in file.decls {
+			visitor := Visitor {
+				visit = process_node,
+				file  = file,
+			}
+			walk(&visitor, decl)
+		}
+	}
+}
