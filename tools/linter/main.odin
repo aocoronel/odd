@@ -40,6 +40,14 @@ main :: proc() {
 	}
 
 	for filename, &file in pkg.files {
+		for tag in file.tags {
+			switch tag.text {
+			case "#+dynamic-literals":
+				_any_constraint(DYNAMIC_CONSTRAINT, file.src, tag)
+			case "#+global-context":
+				_any_constraint(GLOBAL_CONTEXT_CONSTRAINT, file.src, tag)
+			}
+		}
 		for decl in file.decls {
 			visitor := Visitor {
 				visit = process_node,
