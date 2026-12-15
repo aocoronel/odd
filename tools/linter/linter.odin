@@ -69,6 +69,7 @@ proc_lit :: proc(v: ^Visitor, p: ^Proc_Lit) {
 }
 
 type_expr :: proc(v: ^Visitor, type_expr: ^Expr, base: ^Node) {
+	if type_expr == nil do return
 	#partial switch type in type_expr.derived {
 	case ^Ident:
 		architecture_type_constraint(v, type, base)
