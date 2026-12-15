@@ -22,10 +22,12 @@ main :: proc() {
 	defer log.destroy_console_logger(context.logger)
 
 	Option :: struct {
-		pkg: string `args:"pos=0,required" usage:"Package to inspect"`,
+		pkg:             string `args:"pos=0,required" usage:"Package to inspect"`,
+		max_error_count: u8,
 	}
 
 	opt: Option
+	opt.max_error_count = 20
 	flags.parse_or_exit(&opt, os.args)
 
 	if !os.is_dir(opt.pkg) {
@@ -54,6 +56,9 @@ main :: proc() {
 				file  = file,
 			}
 			walk(&visitor, decl)
+			if constraint_catched > int(opt.max_error_count) {
+				return
+			}
 		}
 	}
 }
