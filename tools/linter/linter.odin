@@ -41,6 +41,17 @@ process_node :: proc(v: ^Visitor, node: ^Node) -> ^Node {
 
 	#partial switch nd in node.derived {
 	case ^Value_Decl:
+		for attribute in nd.attributes {
+			for elem in attribute.elems {
+				#partial switch e in elem.derived {
+				case ^Ident:
+					// skip all checks
+					if e.name == "unreliable" {
+						return nil
+					}
+				}
+			}
+		}
 		value_decl(v, nd)
 		return nil
 	case ^Comment_Group:
