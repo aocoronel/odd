@@ -23,15 +23,26 @@ next node. This way we can write smart procedures that only work in a part of
 the AST, but in all references.
 */
 Info :: struct {
-	pkg:       ^ast.File,
-	file:      ^ast.File,
+	pkg:            ^ast.File,
+	file:           ^ast.File,
+	decl:           ^Value_Decl,
+	procedure:      Procedure,
+	all_procedures: ^[dynamic]Procedure,
+	map_procedures: ^map[string]int,
+}
+
+Call :: struct {
+	name, caller: string,
+	expr:         ^Call_Expr,
+}
+
+Procedure :: struct {
 	decl:      ^Value_Decl,
-	procedure: struct {
-		ident: ^Ident,
-		type:  ^Proc_Lit,
-		decl:  ^Value_Decl,
-		lines: int,
-	},
+	file:      ^ast.File,
+	ident:     ^Ident,
+	lines:     int,
+	type:      ^Proc_Lit,
+	all_calls: [dynamic]Call,
 }
 
 process_node :: proc(v: ^Visitor, node: ^Node) -> ^Node {
@@ -57,7 +68,24 @@ process_node :: proc(v: ^Visitor, node: ^Node) -> ^Node {
 	case ^Comment_Group:
 		comment_group(v, nd)
 	case ^Proc_Lit:
-		unreachable() // handled in Value_Decl
+	// unreachable() // handled in Value_Decl
+	case ^Call_Expr:
+		call: Call
+		call.caller = v.procedure.ident.name
+		call.expr = nd
+		#partial switch e in nd.expr.derived {
+		case ^Ident:
+			call.name = e.name
+			if v.procedure.decl != nil {
+				if v.procedure.ident.name == e.name {
+					recursion_basic_constraint(nd, v.procedure)
+				}
+			}
+		case ^Selector_Expr:
+			call.name = fmt.tprintf("%s.%s", e.expr.derived.(^Ident).name, e.field)
+		}
+
+		append(&v.procedure.all_calls, call)
 	case ^ast.Field:
 		type_expr(v, nd.type, nd)
 	}
@@ -114,6 +142,7 @@ value_decl :: proc(v: ^Visitor, vdecl: ^Value_Decl) {
 				visitor := v^
 				visitor.procedure.decl = vdecl
 				visitor.procedure.lines = 0
+				visitor.procedure.file = v.file
 				visitor.procedure.type = val
 				visitor.procedure.ident = vdecl.names[i].derived_expr.(^ast.Ident)
 
@@ -127,6 +156,30 @@ value_decl :: proc(v: ^Visitor, vdecl: ^Value_Decl) {
 				walk_expr_list(&visitor, val.where_clauses)
 
 				proc_lit(&visitor, val)
+
+				// nested procedure
+				if v.procedure.decl != nil {
+					name := fmt.tprintf(
+						"%s.%s",
+						v.procedure.ident.name,
+						visitor.procedure.ident.name,
+					)
+					key, value, inserted, err := map_entry(v.map_procedures, name)
+					if inserted && err == nil {
+						key^ = name
+						value^ = len(v.all_procedures)
+						append(v.all_procedures, visitor.procedure)
+					}
+				} else {
+					name := visitor.procedure.ident.name
+					key, value, inserted, err := map_entry(v.map_procedures, name)
+					if inserted && err == nil {
+						key^ = name
+						value^ = len(v.all_procedures)
+						append(v.all_procedures, visitor.procedure)
+					}
+				}
+
 				continue
 			}
 			walk(v, value)

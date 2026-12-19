@@ -41,6 +41,8 @@ main :: proc() {
 		return
 	}
 
+	_recursion_test: [dynamic]Procedure
+	_map_recursion_test: map[string]int
 	for filename, &file in pkg.files {
 		for tag in file.tags {
 			switch tag.text {
@@ -52,8 +54,10 @@ main :: proc() {
 		}
 		for decl in file.decls {
 			visitor := Visitor {
-				visit = process_node,
-				file  = file,
+				visit          = process_node,
+				file           = file,
+				all_procedures = &_recursion_test,
+				map_procedures = &_map_recursion_test,
 			}
 			walk(&visitor, decl)
 			if constraint_catched > int(opt.max_error_count) {
@@ -61,4 +65,6 @@ main :: proc() {
 			}
 		}
 	}
+
+	recursion_constraint(_recursion_test, _map_recursion_test)
 }

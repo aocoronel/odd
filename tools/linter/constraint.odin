@@ -3,7 +3,11 @@ package odd_linter
 import "core:fmt"
 import "core:odin/tokenizer"
 import oast "shared:odd/odin/ast"
+import oslice "shared:odd/slice"
 import ostrings "shared:odd/strings"
+
+// import "core:os"
+// import "core:path/filepath"
 
 /*
 This hard limit doesn't enforce column 80. Only that comments cannot have more
@@ -121,14 +125,73 @@ architecture_type_constraint :: proc(v: ^Visitor, ident: ^Ident, base: ^Node) {
 NOTE: catches obvious recursions in the same procedure. Doesn't catches
 foo -> bar -> foo, neither callback recursion.
 */
-recursion_constraint :: proc(v: Visitor, ce: ^Call_Expr) {
+recursion_basic_constraint :: proc(call: ^Call_Expr, p: Procedure) {
 	RECURSION_CONSTRAINT :: PRINT_STYLE + `Constraint error: recursion is disallowed`
 
-	base := ce.expr_base
-	name := ce.expr.derived.(^Ident).name
-	if name == v.procedure.ident.name {
-		fmt.eprintfln(RECURSION_CONSTRAINT, ce.pos.file, ce.pos.line, ce.pos.column)
-		oast.print_source_code(v.file.src, ce^, base)
+	fmt.eprintfln(RECURSION_CONSTRAINT, call.pos.file, call.pos.line, call.pos.column)
+	oast.print_source_code(p.file.src, p.decl, call)
+}
+
+/*
+Catches more complex recursions like foo -> bar -> baz -> foo
+Limited to the same package for now.
+*/
+recursion_constraint :: proc(d: [dynamic]Procedure, m: map[string]int) {
+	RECURSION_CONSTRAINT :: PRINT_STYLE + `Constraint error: recursion is disallowed`
+
+	context.allocator = context.temp_allocator
+	defer free_all(context.temp_allocator)
+
+	assert(len(d) == len(m))
+
+	adj := make([][dynamic]int, len(m))
+	defer delete(adj)
+
+	for k, v in m {
+		p := d[v]
+		if len(p.all_calls) == 0 do continue
+		adj[v] = make([dynamic]int)
+		for call in p.all_calls {
+			append(&adj[v], m[call.name])
+		}
 	}
-	_error_counter()
+
+	sccs := oslice.tarjan_scc_get(adj)
+
+	// cwd, err := os.get_working_directory(context.temp_allocator)
+	// if err != nil do return
+
+	for scc in sccs {
+		if len(scc) > 1 {
+			first_p := d[scc[0]]
+
+			// path, err := filepath.rel(cwd, first_p.file.fullpath, context.temp_allocator)
+			// if err != nil do return
+
+			fmt.eprintfln(
+				RECURSION_CONSTRAINT,
+				first_p.decl.pos.file,
+				first_p.decl.pos.line,
+				first_p.decl.pos.column,
+			)
+			oast.print_source_code(first_p.file.src, first_p.decl.pos.offset)
+
+			for node in scc[1:] {
+				p := d[node]
+
+				// path, err := filepath.rel(cwd, p.file.fullpath, context.temp_allocator)
+				// if err != nil do return
+
+				fmt.eprintfln(
+					PRINT_STYLE + "note: recursion estabilished with",
+					p.decl.pos.file,
+					p.decl.pos.line,
+					p.decl.pos.column,
+				)
+				oast.print_source_code(p.file.src, p.decl.pos.offset)
+			}
+
+			_error_counter()
+		}
+	}
 }
