@@ -106,27 +106,31 @@ value_decl :: proc(v: ^Visitor, vdecl: ^Value_Decl) {
 		type_expr(v, vdecl.type, vdecl)
 	}
 	for value, i in vdecl.values {
-		p, ok := value.derived.(^ast.Proc_Lit)
-		if ok && p.body != nil {
-			visitor := v^
-			visitor.procedure.decl = vdecl
-			visitor.procedure.lines = 0
-			visitor.procedure.type = p
-			visitor.procedure.ident = vdecl.names[i].derived_expr.(^ast.Ident)
+		#partial switch val in value.derived {
+		case ^ast.Ident:
+			architecture_type_constraint(v, val, vdecl)
+		case ^ast.Proc_Lit:
+			if val.body != nil {
+				visitor := v^
+				visitor.procedure.decl = vdecl
+				visitor.procedure.lines = 0
+				visitor.procedure.type = val
+				visitor.procedure.ident = vdecl.names[i].derived_expr.(^ast.Ident)
 
-			lines := oast.proc_lines_of_code(v.file.src, p)
-			visitor.procedure.lines += lines
-			// Nested procedures are ignored in procedure line count
-			v.procedure.lines -= (p.end.line - p.pos.line) + 1
+				lines := oast.proc_lines_of_code(v.file.src, val)
+				visitor.procedure.lines += lines
+				// Nested procedures are ignored in procedure line count
+				v.procedure.lines -= (val.end.line - val.pos.line) + 1
 
-			walk(&visitor, p.type)
-			walk(&visitor, p.body)
-			walk_expr_list(&visitor, p.where_clauses)
+				walk(&visitor, val.type)
+				walk(&visitor, val.body)
+				walk_expr_list(&visitor, val.where_clauses)
 
-			proc_lit(&visitor, p)
-			continue
+				proc_lit(&visitor, val)
+				continue
+			}
+			walk(v, value)
 		}
-		walk(v, value)
 	}
 	if vdecl.comment != nil {
 		walk(v, vdecl.comment)

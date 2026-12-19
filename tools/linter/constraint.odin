@@ -108,7 +108,8 @@ architecture_type_constraint :: proc(v: ^Visitor, ident: ^Ident, base: ^Node) {
 	TYPE_CONSTRAINT :: PRINT_STYLE + `Constraint error: architecture-specific types are disallowed`
 	type_name := ident.name
 	switch type_name {
-	case "":
+	case "size_t", "ssize_t":
+		fallthrough
 	case "int", "uint":
 		fmt.eprintfln(TYPE_CONSTRAINT, base.pos.file, base.pos.line, base.pos.column)
 		oast.print_source_code(v.file.src, ident, base^)
