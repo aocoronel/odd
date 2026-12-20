@@ -7,7 +7,7 @@ All constraints are stored in [[./constraint.odin]].
 This linter can vet:
 
 - Architecture-specific types (int, uint, ssize_t, size_t).
-- Direct recursion.
+- Direct recursion (foo -> foo; foo -> bar -> foo).
 - Comment max columns.
 - More than N procedure lines of code.
 - ~#optional_allocator_error~ and ~#optional_ok~.
@@ -15,3 +15,17 @@ This linter can vet:
 - ~#+dynamic-literals~ and ~#+global-context~.
 
 This list isn't going to exaustively grow, and will only include vetting for features and uses that can make a system likely more unreliable. This list has been inspired by [[https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md][TIGER_STYLE]].
+
+~TIGER_STYLE~ has very tough constraints (I'm not loosing them), which certainly makes this linter very annoying, but nicer to design safety critical systems. I personally don't write safety critical systems, but it would always be nice, if a tool tell me I could improve somewhere and don't fall to casual programming patterns that lead to hard-to-reason bugs.
+
+You can also use the useful ~@(unreliable)~ attribute to make obvious when a procedure uses any of these footguns, but purposefully marked as such so the linter doesn't annoy you anymore, without hiding it from the user.
+
+If you are interested in this linter, you would also be interested in stopping using Odin's collections, or just assume everything has ~@(unreliable)~ on it, since dynamic memory is spread all over the place.
+
+For now the linter uses many Odin's collections, including dynamic memory and recursion to catch dynamic memory and recursion, which is surely weird.
+
+** Background
+
+There were many times I used ~[dynamic]T~ in this codebase, and I had to debug the same dangling pointer issue after reallocation. There were many times I used loops without an upper-bound, and they ran forever; worse when the infinite loop is caused by a recursion, which you don't have any idea about all of its possible states, but also hard to set a limit on. Surely ~#optional_*~ directives are also very painful, since you can continue without guarantee that you have valid data to work with. Of course, all of these features speedup development and are nice, but at the cost of reliability. I would advocate for adding many constraints to the system, because now you can develop along with less painful bugs, that cost way more than the speed of writing lots of code. I like to think fast development has a second stage of development, just to duct tape fix the bugs after the feature is made, and that is what happens most of the time, or shall I say if you ever do duct tape fix things.
+
+Back in March 03, 2026 when I was comparing Zig and Odin, I was highly more in favor of Odin because it wasn't an annoying language, unlike Zig. Zig is very strict by default, without a disable flag or anything. I thought it was very bad, because I wanted to write code, but after taking so much time into debugging, I'm reluctant to say I prefer Odin over Zig, but only in these terms, because I don't like everything else about Zig. That's when the linter comes in, to complement some constraints that the compiler let's you opt-in. The linter has to be so annoying, that the design stage should take longer than the development itself, and after the code is there, a bug should fail-fast.
