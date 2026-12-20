@@ -10,7 +10,6 @@ import "core:odin/ast"
 Node :: ast.Node
 Expr :: ast.Expr
 Stmt :: ast.Stmt
-Package :: ast.Package
 File :: ast.File
 Comment_Group :: ast.Comment_Group
 Bad_Expr :: ast.Bad_Expr
@@ -135,7 +134,7 @@ walk :: proc(v: ^Visitor, node: ^Node) {
 			walk(v, n.docs)
 		}
 		walk_stmt_list(v, n.decls[:])
-	case ^Package:
+	case ^ast.Package:
 		for _, f in n.files {
 			walk(v, f)
 		}

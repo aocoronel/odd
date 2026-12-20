@@ -23,12 +23,27 @@ next node. This way we can write smart procedures that only work in a part of
 the AST, but in all references.
 */
 Info :: struct {
-	pkg:            ^ast.File,
-	file:           ^ast.File,
-	decl:           ^Value_Decl,
-	procedure:      Procedure,
-	all_procedures: ^[dynamic]Procedure,
-	map_procedures: ^map[string]int,
+	pkg:         ^ast.Package,
+	file:        ^ast.File,
+	decl:        ^Value_Decl,
+	procedure:   Procedure,
+	imports:     map[string]int,
+	using state: ^State,
+}
+
+State :: struct {
+	all_procedures: [dynamic]Procedure,
+	map_procedures: map[string]int,
+	all_packages:   [dynamic]Package,
+	map_packages:   map[string]int,
+}
+
+Package :: struct {
+	name:     string,
+	fullpath: string,
+	// Odin packages will be nil, this is temporary to avoid
+	// forgetting to check a pointer isn't nil
+	pkg:      Maybe(^ast.Package),
 }
 
 Call :: struct {
@@ -75,14 +90,29 @@ process_node :: proc(v: ^Visitor, node: ^Node) -> ^Node {
 		call.expr = nd
 		#partial switch e in nd.expr.derived {
 		case ^Ident:
-			call.name = e.name
+			call.name = fmt.tprintf("%s.%s", v.pkg.name, e.name)
 			if v.procedure.decl != nil {
 				if v.procedure.ident.name == e.name {
 					recursion_basic_constraint(nd, v.procedure)
 				}
 			}
 		case ^Selector_Expr:
-			call.name = fmt.tprintf("%s.%s", e.expr.derived.(^Ident).name, e.field)
+			// consider this case:
+			// import ofmt "core:fmt"
+			// { ofmt.println() }
+
+			// Selector = ofmt
+			selector := e.expr.derived.(^Ident).name
+
+			imported := v.imports[selector]
+			pkg := v.all_packages[imported]
+
+			// Selector = fmt
+			// fmt not because core:fmt, but because the Odin fmt package is
+			// named "fmt". If the fmt package name was "odin_fmt", so it
+			// would be
+			pkgname := pkg.name
+			call.name = fmt.tprintf("%s.%s", pkgname, e.field)
 		}
 
 		append(&v.procedure.all_calls, call)
@@ -160,23 +190,24 @@ value_decl :: proc(v: ^Visitor, vdecl: ^Value_Decl) {
 				// nested procedure
 				if v.procedure.decl != nil {
 					name := fmt.tprintf(
-						"%s.%s",
+						"%s.%s.%s",
+						v.pkg.name,
 						v.procedure.ident.name,
 						visitor.procedure.ident.name,
 					)
-					key, value, inserted, err := map_entry(v.map_procedures, name)
+					key, value, inserted, err := map_entry(&v.map_procedures, name)
 					if inserted && err == nil {
 						key^ = name
 						value^ = len(v.all_procedures)
-						append(v.all_procedures, visitor.procedure)
+						append(&v.all_procedures, visitor.procedure)
 					}
 				} else {
-					name := visitor.procedure.ident.name
-					key, value, inserted, err := map_entry(v.map_procedures, name)
+					name := fmt.tprintf("%s.%s", v.pkg.name, visitor.procedure.ident.name)
+					key, value, inserted, err := map_entry(&v.map_procedures, name)
 					if inserted && err == nil {
 						key^ = name
 						value^ = len(v.all_procedures)
-						append(v.all_procedures, visitor.procedure)
+						append(&v.all_procedures, visitor.procedure)
 					}
 				}
 

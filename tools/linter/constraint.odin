@@ -60,10 +60,10 @@ comment_column_constraint :: proc(v: Visitor, token: tokenizer.Token) {
 				MAX_COMMENT_COLUMN,
 			)
 			fmt.eprintfln("\t%s\n\t^", line)
+			_error_counter()
 		}
 		lc += 1
 	}
-	_error_counter()
 }
 
 /*
@@ -75,8 +75,8 @@ procedure_line_constraint :: proc(v: ^Visitor, p: ^Proc_Lit) {
 	if v.procedure.lines > MAX_PROC_BODY_LINES {
 		fmt.eprintfln(LINE_CONSTRAINT, p.pos.file, p.pos.line, p.pos.column, MAX_PROC_BODY_LINES)
 		oast.print_source_code(v.file.src, v.procedure.decl.pos.offset)
+		_error_counter()
 	}
-	_error_counter()
 }
 
 optional_ok_constraint :: proc(v: ^Visitor, p: ^Proc_Lit) {
@@ -86,8 +86,8 @@ optional_ok_constraint :: proc(v: ^Visitor, p: ^Proc_Lit) {
 	if .Optional_Ok in p.tags {
 		fmt.eprintfln(OPTIONAL_OK_CONSTRAINT, p.pos.file, p.pos.line, p.pos.column)
 		oast.print_source_code(v.file.src, v.procedure.decl.pos.offset)
+		_error_counter()
 	}
-	_error_counter()
 }
 
 optional_allocator_error_constraint :: proc(v: ^Visitor, p: ^Proc_Lit) {
@@ -97,8 +97,8 @@ optional_allocator_error_constraint :: proc(v: ^Visitor, p: ^Proc_Lit) {
 	if .Optional_Allocator_Error in p.tags {
 		fmt.eprintfln(OPTIONAL_ALLOCATOR_CONSTRAINT, p.pos.file, p.pos.line, p.pos.column)
 		oast.print_source_code(v.file.src, v.procedure.decl.pos.offset)
+		_error_counter()
 	}
-	_error_counter()
 }
 
 dynamic_constraint :: proc(v: ^Visitor, ident: ^Dynamic_Array_Type, base: ^Node) {
@@ -130,21 +130,26 @@ recursion_basic_constraint :: proc(call: ^Call_Expr, p: Procedure) {
 
 	fmt.eprintfln(RECURSION_CONSTRAINT, call.pos.file, call.pos.line, call.pos.column)
 	oast.print_source_code(p.file.src, p.decl, call)
+
+	_error_counter()
 }
 
 /*
 Catches more complex recursions like foo -> bar -> baz -> foo
 Limited to the same package for now.
 */
-recursion_constraint :: proc(d: [dynamic]Procedure, m: map[string]int) {
+recursion_constraint :: proc(state: ^State) {
 	RECURSION_CONSTRAINT :: PRINT_STYLE + `Constraint error: recursion is disallowed`
+
+	d := state.all_procedures
+	m := state.map_procedures
 
 	context.allocator = context.temp_allocator
 	defer free_all(context.temp_allocator)
 
-	assert(len(d) == len(m))
+	assert(len(d) - 1 == len(m))
 
-	adj := make([][dynamic]int, len(m))
+	adj := make([][dynamic]int, len(d))
 	defer delete(adj)
 
 	for k, v in m {
@@ -163,6 +168,7 @@ recursion_constraint :: proc(d: [dynamic]Procedure, m: map[string]int) {
 
 	for scc in sccs {
 		if len(scc) > 1 {
+			_error_counter()
 			first_p := d[scc[0]]
 
 			// path, err := filepath.rel(cwd, first_p.file.fullpath, context.temp_allocator)
@@ -190,8 +196,6 @@ recursion_constraint :: proc(d: [dynamic]Procedure, m: map[string]int) {
 				)
 				oast.print_source_code(p.file.src, p.decl.pos.offset)
 			}
-
-			_error_counter()
 		}
 	}
 }
