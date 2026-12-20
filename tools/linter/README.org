@@ -6,8 +6,8 @@ All constraints are stored in [[./constraint.odin]].
 
 This linter can vet:
 
-- Architecture-specific types (int, uint).
-- Basic recursion.
+- Architecture-specific types (int, uint, ssize_t, size_t).
+- Direct recursion.
 - Comment max columns.
 - More than N procedure lines of code.
 - ~#optional_allocator_error~ and ~#optional_ok~.
