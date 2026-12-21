@@ -28,7 +28,7 @@ _get_working_directory :: proc() -> (path: string, err: os.Error) {
 
 @(require_results)
 _set_working_directory_path :: proc(dir: string) -> os.Error {
-	if len(dir) < PATH_MAX {
+	if len(dir) >= PATH_MAX {
 		return .Out_Of_Memory
 	}
 
