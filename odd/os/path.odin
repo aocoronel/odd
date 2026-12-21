@@ -12,8 +12,8 @@ PATH_MAX :: 4096
 /*
 chdir changes the cwd for all threads, thus cwd is shared.
 */
-current_working_directory: [PATH_MAX]u8
-current_working_directory_reuse: bool
+_current_working_directory: [PATH_MAX]u8
+_current_working_directory_slice: []u8
 
 getcwd :: get_working_directory
 /*

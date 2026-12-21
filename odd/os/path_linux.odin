@@ -5,18 +5,19 @@ import rt "base:runtime"
 import "core:os"
 import "core:sys/linux"
 
-current_working_directory_reuse: bool
+_current_working_directory_reuse: bool
 
 @(require_results)
 _get_working_directory :: proc() -> (path: string, err: os.Error) {
-	if current_working_directory_reuse {
-		return string(cstring(&current_working_directory[0])), nil
+	if _current_working_directory_reuse {
+		return string(_current_working_directory_slice), nil
 	}
 
-	#no_bounds_check n, errno := linux.getcwd(current_working_directory[:])
+	n, errno := linux.getcwd(_current_working_directory[:])
 	if errno == .NONE {
-		current_working_directory_reuse = true
-		return string(current_working_directory[:n - 1]), nil
+		_current_working_directory_reuse = true
+		_current_working_directory_slice = _current_working_directory[:n - 1]
+		return string(_current_working_directory_slice), nil
 	}
 	if errno != .ERANGE {
 		return "", _get_platform_error(errno)
@@ -37,8 +38,8 @@ _set_working_directory_path :: proc(dir: string) -> os.Error {
 
 	errno := linux.chdir(cstring(&buf[0]))
 	if errno == .NONE {
-		rt.mem_copy(&current_working_directory, &buf, len(dir))
-		current_working_directory_reuse = true
+		_current_working_directory_reuse = false
+		_, err := _get_working_directory()
 	}
 	return _get_platform_error(errno)
 }
@@ -47,7 +48,7 @@ _set_working_directory_path :: proc(dir: string) -> os.Error {
 _set_working_directory_file :: proc(file: ^os.File) -> os.Error {
 	errno := linux.fchdir(linux.Fd(os.fd(file)))
 	if errno == .NONE {
-		current_working_directory_reuse = false
+		_current_working_directory_reuse = false
 		_, err := _get_working_directory()
 		return err
 	}
