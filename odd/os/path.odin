@@ -13,6 +13,7 @@ PATH_MAX :: 4096
 chdir changes the cwd for all threads, thus cwd is shared.
 */
 current_working_directory: [PATH_MAX]u8
+current_working_directory_reuse: bool
 
 getcwd :: get_working_directory
 /*
@@ -23,11 +24,20 @@ get_working_directory :: proc() -> (path: string, err: os.Error) {
 	return _get_working_directory()
 }
 
-chdir :: set_working_directory
+chdir :: set_working_directory_path
 /*
 Thread unsafe.
  */
 @(require_results)
-set_working_directory :: proc(dir: string) -> os.Error {
-	return _set_working_directory(dir)
+set_working_directory_path :: proc(dir: string) -> os.Error {
+	return _set_working_directory_path(dir)
+}
+
+fchdir :: set_working_directory_file
+/*
+Thread unsafe.
+*/
+@(require_results)
+set_working_directory_file :: proc(dir: ^os.File) -> os.Error {
+	return _set_working_directory_file(dir)
 }
