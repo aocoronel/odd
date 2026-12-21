@@ -51,12 +51,17 @@ Call :: struct {
 	expr:         ^Call_Expr,
 }
 
+Procedure_Flags :: bit_field u8 {
+	disallow: bool | 1,
+}
+
 Procedure :: struct {
 	decl:      ^Value_Decl,
 	file:      ^ast.File,
 	ident:     ^Ident,
 	lines:     int,
 	type:      ^Proc_Lit,
+	flags:     Procedure_Flags,
 	all_calls: [dynamic]Call,
 }
 
@@ -67,18 +72,22 @@ process_node :: proc(v: ^Visitor, node: ^Node) -> ^Node {
 
 	#partial switch nd in node.derived {
 	case ^Value_Decl:
+		flags: Procedure_Flags
 		for attribute in nd.attributes {
 			for elem in attribute.elems {
 				#partial switch e in elem.derived {
 				case ^Ident:
 					// skip all checks
-					if e.name == "unreliable" {
+					switch e.name {
+					case "unreliable":
 						return nil
+					case "disallow_use":
+						flags.disallow = true
 					}
 				}
 			}
 		}
-		value_decl(v, nd)
+		value_decl(v, nd, flags)
 		return nil
 	case ^Comment_Group:
 		comment_group(v, nd)
@@ -151,7 +160,7 @@ type_expr :: proc(v: ^Visitor, type_expr: ^Expr, base: ^Node) {
 TBD: suggest to reduce variable scope. Lifetime markers helps with reusing stack
 memory.
 */
-value_decl :: proc(v: ^Visitor, vdecl: ^Value_Decl) {
+value_decl :: proc(v: ^Visitor, vdecl: ^Value_Decl, flags: Procedure_Flags) {
 	v.decl = vdecl
 	if vdecl.docs != nil {
 		walk(v, vdecl.docs)
@@ -174,6 +183,7 @@ value_decl :: proc(v: ^Visitor, vdecl: ^Value_Decl) {
 				visitor.procedure.lines = 0
 				visitor.procedure.file = v.file
 				visitor.procedure.type = val
+				visitor.procedure.flags = flags
 				visitor.procedure.ident = vdecl.names[i].derived_expr.(^ast.Ident)
 
 				lines := oast.proc_lines_of_code(v.file.src, val)

@@ -134,6 +134,15 @@ recursion_basic_constraint :: proc(call: ^Call_Expr, p: Procedure) {
 	_error_counter()
 }
 
+disallow_procedure_constraint :: proc(call: ^Call_Expr, p: Procedure) {
+	RECURSION_CONSTRAINT ::
+		PRINT_STYLE + `Constraint error: procedure is disallowed to be used within this project`
+	fmt.eprintfln(RECURSION_CONSTRAINT, call.pos.file, call.pos.line, call.pos.column)
+	oast.print_source_code(p.file.src, call.pos.offset)
+
+	_error_counter()
+}
+
 /*
 Catches more complex recursions like foo -> bar -> baz -> foo
 Limited to the same package for now.
@@ -157,7 +166,12 @@ recursion_constraint :: proc(state: ^State) {
 		if len(p.all_calls) == 0 do continue
 		adj[v] = make([dynamic]int)
 		for call in p.all_calls {
-			append(&adj[v], m[call.name])
+			id := m[call.name]
+			procedure := d[id]
+			if procedure.flags.disallow {
+				disallow_procedure_constraint(call.expr, procedure)
+			}
+			append(&adj[v], id)
 		}
 	}
 
