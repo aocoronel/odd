@@ -9,6 +9,7 @@ import "core:path/filepath"
 import "core:strings"
 import bufoi "shared:odd/bufio"
 import omem "shared:odd/mem"
+import odd_os "shared:odd/os"
 
 ZMEX_MAGIC :: []u8{122, 77, 69, 88, 43, 7, 5, 3}
 
@@ -444,38 +445,40 @@ archive :: proc(zmex: ^zMEX, filename: string) -> os.Error {
 	all_file_count := int(len(zmex.files))
 	dir_count := int(len(zmex.dirs))
 
-	defer bufoi.writer_flush(&stage)
+	{
+		defer bufoi.writer_flush(&stage)
 
-	// Header
-	io.write_slice(writer, magic[:], &n) or_return
-	io.write_ptr(writer, &all_file_count, size_of(i64), &n) or_return
-	io.write_ptr(writer, &root_file_count, size_of(i64), &n) or_return
-	io.write_ptr(writer, &dir_count, size_of(i64), &n) or_return
-	io.write_ptr(writer, &zmex.tail, size_of(i64), &n) or_return
+		// Header
+		io.write_slice(writer, magic[:], &n) or_return
+		io.write_ptr(writer, &all_file_count, size_of(i64), &n) or_return
+		io.write_ptr(writer, &root_file_count, size_of(i64), &n) or_return
+		io.write_ptr(writer, &dir_count, size_of(i64), &n) or_return
+		io.write_ptr(writer, &zmex.tail, size_of(i64), &n) or_return
 
-	// Directories
-	io.write_slice(writer, zmex.dirs.len[:], &n) or_return
-	io.write_slice(writer, zmex.dirs.builder_offset[:], &n) or_return
-	io.write_slice(writer, zmex.dirs.perm[:], &n) or_return
-	io.write_slice(writer, zmex.dirs.file_count[:], &n) or_return
+		// Directories
+		io.write_slice(writer, zmex.dirs.len[:], &n) or_return
+		io.write_slice(writer, zmex.dirs.builder_offset[:], &n) or_return
+		io.write_slice(writer, zmex.dirs.perm[:], &n) or_return
+		io.write_slice(writer, zmex.dirs.file_count[:], &n) or_return
 
-	// Files
-	io.write_slice(writer, zmex.files.len[:], &n) or_return
-	io.write_slice(writer, zmex.files.type[:], &n) or_return
-	io.write_slice(writer, zmex.files.builder_offset[:], &n) or_return
-	io.write_slice(writer, zmex.files.perm[:], &n) or_return
-	io.write_slice(writer, zmex.files.size[:], &n) or_return
+		// Files
+		io.write_slice(writer, zmex.files.len[:], &n) or_return
+		io.write_slice(writer, zmex.files.type[:], &n) or_return
+		io.write_slice(writer, zmex.files.builder_offset[:], &n) or_return
+		io.write_slice(writer, zmex.files.perm[:], &n) or_return
+		io.write_slice(writer, zmex.files.size[:], &n) or_return
 
-	for &file in zmex.files {
-		file.offset = i64(file_offset)
-		io.write_ptr(writer, &file_offset, size_of(i64), &n) or_return
-		file_offset += int(file.size)
+		for &file in zmex.files {
+			file.offset = i64(file_offset)
+			io.write_ptr(writer, &file_offset, size_of(i64), &n) or_return
+			file_offset += int(file.size)
+		}
+
+		io.write_slice(writer, zmex.dirnames.buf[:], &n) or_return
+		io.write_slice(writer, zmex.filenames.buf[:], &n) or_return
+
+		assert(n == int(zmex.tail))
 	}
-
-	io.write_slice(writer, zmex.dirnames.buf[:], &n) or_return
-	io.write_slice(writer, zmex.filenames.buf[:], &n) or_return
-
-	assert(n == int(zmex.tail))
 
 	for &dir in zmex.dirs {
 		files := get_dir_files(zmex^, dir)
@@ -487,7 +490,8 @@ archive :: proc(zmex: ^zMEX, filename: string) -> os.Error {
 				path := os.join_path({dirname, fname}, context.temp_allocator) or_return
 				input := os.open(path) or_return
 				defer os.close(input)
-				transfuse(writer, input) or_return
+				offset: i64 = file.offset
+				odd_os.sendfile(output, input, &offset, uint(file.size)) or_return
 			case .Symlink:
 				io.write_string(writer, file.metadata) or_return
 			}
@@ -500,7 +504,8 @@ archive :: proc(zmex: ^zMEX, filename: string) -> os.Error {
 			path := get_filename(zmex.filenames, file)
 			input := os.open(path) or_return
 			defer os.close(input)
-			transfuse(writer, input) or_return
+			offset: i64 = file.offset
+			odd_os.sendfile(output, input, &offset, uint(file.size)) or_return
 		case .Symlink:
 			io.write_string(writer, file.metadata) or_return
 		}
@@ -645,27 +650,6 @@ extract_to_fs :: proc(zmex: zMEX, out: ^os.File) -> (err: os.Error) {
 		assert(fi.type == .Directory)
 	}
 	unimplemented()
-}
-
-/*
-Streams contents from src to dst.
-*/
-transfuse :: proc(dst: io.Stream, src: ^os.File, buf_size := 8 * 1024) -> (n: int, err: os.Error) {
-	buf := make([]byte, buf_size, context.temp_allocator)
-	defer delete(buf, context.temp_allocator)
-
-	read_n: int
-	for {
-		read_n, err = os.read(src, buf)
-		if read_n > 0 {
-			n += io.write_slice(dst, buf[:read_n]) or_return
-			continue
-		}
-		if err != nil {
-			if err == .EOF do err = nil
-			return
-		}
-	}
 }
 
 /*
