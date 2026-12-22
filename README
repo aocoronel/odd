@@ -1,0 +1,72 @@
+odd
+===
+
+A very odd collection of collections from scratch in Odin.
+
+Technical info
+==============
+
+This project assumes you are using the latest release of Odin. To be exact: dev-2026-12 (https://github.com/odin-lang/Odin/commits/5349a64).
+
+Here we do
+==========
+
+Implement odd ideas, or reinvent what Odin already did in their collections.
+
+	Reinventing the wheel sometimes, because Odin's lack a feature, does something unnecessary, or it's limited.
+
+	* odin/flags is limited in features.
+	* odin/os is a good example of a cross-platform collection powered by dynamic memory.
+	* odin/bufio is hard to read.
+
+0 dependencies. Almost everything is written from scratch. Only Odin collections are used.
+
+	Sometimes we do a hard/soft fork of a Odin core collection, like bufio.
+
+Multiple collections doing different things.
+
+	Ranging from wrappers to new design.
+
+NOTE: This project is the continuation of the unmaintained aoclibs (https://aocoronel.github.io/code/aoclibs), that did the same thing, but in the C programming language.
+
+Highlights
+==========
+
+debug: backtrace on relevant signals.
+encoding/csv.odin: dead simple CSV parser.
+flags: reimagination of odin/flags, based on aocoronel/aoclibs Crown library.
+mem/bundle.odin: allocate multiple types and slices in a single allocation.
+simd: take slices and arrays by pointer as SIMD Vectors.
+terminal/terminal_size.odin: cross-platform terminal size.
+thread: thread pool inspired by Multicore by Default (https://www.dgtlgrove.com/p/multi-core-by-default).
+
+> Experimental
+
+archive/zmex: an archive format that lays data contiguously.
+
+> Tooling
+
+tools/configure: tiny library to serve the needs the compiler won't do.
+tools/linter: prevents you from using certain features.
+
+Importing the collections
+=========================
+
+All collections follow the exact same names as Odin's, because I lack creativity to add organizational names. Here's my taste on how to use Odin's and odd's collections together.
+
+	import zmex "odd/archive/zmex"
+	import bufoi "odd/bufio" // output/input
+	// Otherwise just prefix with "o"
+	import omem "odd/mem"
+
+Running examples
+================
+
+	$ odin run examples -collection:shared=.
+
+License
+=======
+
+This repository is licensed under the zlib license.
+
+This choice was made to make odd permissive without extra bureaucracy.
